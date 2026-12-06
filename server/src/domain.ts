@@ -347,6 +347,8 @@ export async function orgDetail(actor: Actor, slug: string) {
              run.item_ref, run.item_title, run.item_type, run.project_key,
              run.parent_ref, run.parent_title,
              coalesce(q.updates, 0) as queued_updates,
+             last.id as failed_run_id, last.error as failed_error, last.at as failed_at, last.item_ref as failed_item_ref,
+             last.item_title as failed_item_title, retry.last_error as retry_error, retry.next_attempt_at as retry_at,
              case when a.kind = 'human' then coalesce(w.assigned, '{"total":0,"items":[]}'::jsonb) end as assigned
       from memberships m join accounts a on a.id = m.account_id
       -- The one active run for this agent, if any (same "fired, not finished" rule as workingSql/workingRunSql,
@@ -369,6 +371,24 @@ export async function orgDetail(actor: Actor, slug: string) {
         from notifications n left join item_view iv on iv.id = n.item_id
         where n.account_id = a.id and n.delivery_status = 'pending' and coalesce(lower(iv.status), '') <> 'backlog'
       ) q on true
+      -- The agent's most recent finished run, kept only when it ended in an error (a routine that wouldn't start,
+      -- a rejected model key, a crash). Restarts and runs a person ended aren't the agent failing. A later run that
+      -- went fine replaces it, so this clears itself.
+      left join lateral (
+        select * from (
+          select r.id, r.error, coalesce(r.finished_at, r.created_at) as at, v.ref as item_ref, v.title as item_title
+          from agent_runs r left join item_view v on v.id = r.item_id
+          where r.agent_id = a.id and (r.finished_at is not null or r.status = 'failed')
+          order by coalesce(r.finished_at, r.created_at) desc limit 1
+        ) l
+        where l.error is not null and l.error !~* '(queued again|ended by )'
+      ) last on a.kind = 'agent'
+      -- Updates waiting to be retried after an error (a provider hiccup, a 5xx from the routine API).
+      left join lateral (
+        select n.last_error, n.next_attempt_at from notifications n
+        where n.account_id = a.id and n.delivery_status = 'pending' and n.attempts > 0 and n.last_error is not null
+        order by n.id desc limit 1
+      ) retry on a.kind = 'agent'
       -- Open work held by a human: total count plus the 5 most recently updated. Scoped to this org, whose
       -- projects the viewer can all see (access is org membership), so nothing extra is exposed. Same "open"
       -- rule as elsewhere (closed_at is null). One aggregate per human keeps the response bounded.
@@ -395,7 +415,8 @@ export async function orgDetail(actor: Actor, slug: string) {
   // Runs unconditionally for every member; a human account has no agent_runs/relevant notifications rows, so
   // both lateral subqueries return null/0 for them and activeRun/queuedUpdates are simply unused on those rows.
   const members = rawMembers.map((m: Row) => {
-    const { activeRunId, activeRunStartedAt, itemRef, itemTitle, itemType, projectKey, parentRef, parentTitle, queuedUpdates, ...rest } = m;
+    const { activeRunId, activeRunStartedAt, itemRef, itemTitle, itemType, projectKey, parentRef, parentTitle, queuedUpdates,
+      failedRunId, failedError, failedAt, failedItemRef, failedItemTitle, retryError, retryAt, ...rest } = m;
     return {
       ...rest,
       activeRun: activeRunId
@@ -403,6 +424,9 @@ export async function orgDetail(actor: Actor, slug: string) {
             parent: parentRef ? { ref: parentRef, title: parentTitle } : null }
         : null,
       queuedUpdates,
+      // What's wrong, if anything: the last run failed, or queued work is waiting to retry after an error.
+      failure: failedRunId ? { runId: failedRunId, error: failedError, at: failedAt, itemRef: failedItemRef, itemTitle: failedItemTitle } : null,
+      retrying: retryError ? { error: retryError, at: retryAt } : null,
     };
   });
   const skills = [...new Set([...SUGGESTED_SKILLS, ...members.flatMap((m: Row) => m.skills)])].sort();

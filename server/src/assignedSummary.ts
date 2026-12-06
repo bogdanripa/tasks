@@ -6,7 +6,8 @@ import { unsubscribeToken, unsubscribeUrl } from './emailPrefs.js';
 export const SUMMARY_TOPIC = 'assigned_summary';
 export const SUMMARY_CAP = 200;
 
-type Row = { ref: string; title: string; status: string; project_key: string; project_name: string; org_slug: string; parent_ref: string | null; parent_title: string | null };
+// The db client camelCases column names (project_name → projectName).
+type Row = { ref: string; title: string; status: string; projectKey: string; projectName: string; orgSlug: string; parentRef: string | null; parentTitle: string | null };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const itemLink = (ref: string) => `${config.publicUrl}/app/i/${ref}`;
@@ -34,23 +35,23 @@ export function renderSummary(all: Row[], token: string) {
   const more = all.length - shown.length;
   const groups = new Map<string, Row[]>();
   for (const r of shown) {
-    const k = `${r.org_slug}/${r.project_key}`;
+    const k = `${r.orgSlug}/${r.projectKey}`;
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(r);
   }
   const unsub = unsubscribeUrl(token);
   const settings = `${config.publicUrl}/app/settings`;
-  const allProjects = new Set(all.map((r) => `${r.org_slug}/${r.project_key}`)).size;
+  const allProjects = new Set(all.map((r) => `${r.orgSlug}/${r.projectKey}`)).size;
   const subject = `Your open items: ${all.length} in ${allProjects} project${allProjects === 1 ? '' : 's'}`;
 
   const text: string[] = [subject, ''];
   const html: string[] = [`<h2 style="font:600 18px system-ui,sans-serif">${esc(subject)}</h2>`];
   for (const [k, rows] of groups) {
-    text.push(`${k} — ${rows[0].project_name}`);
-    html.push(`<h3 style="font:600 15px system-ui,sans-serif;margin:1.2em 0 .3em">${esc(k)} — ${esc(rows[0].project_name)}</h3><ul style="padding-left:1.2em;margin:0">`);
+    text.push(`${k} — ${rows[0].projectName}`);
+    html.push(`<h3 style="font:600 15px system-ui,sans-serif;margin:1.2em 0 .3em">${esc(k)} — ${esc(rows[0].projectName)}</h3><ul style="padding-left:1.2em;margin:0">`);
     for (const r of rows) {
-      const parent = r.parent_ref ? ` (in ${r.parent_ref} ${r.parent_title})` : '';
+      const parent = r.parentRef ? ` (in ${r.parentRef} ${r.parentTitle})` : '';
       text.push(`  ${r.ref}  ${r.title}${parent} — ${r.status}`, `    ${itemLink(r.ref)}`);
-      html.push(`<li><a href="${esc(itemLink(r.ref))}">${esc(r.ref)}</a> ${esc(r.title)}${r.parent_ref ? ` <span style="color:#666">(in ${esc(r.parent_ref)} ${esc(r.parent_title ?? '')})</span>` : ''} — <em>${esc(r.status)}</em></li>`);
+      html.push(`<li><a href="${esc(itemLink(r.ref))}">${esc(r.ref)}</a> ${esc(r.title)}${r.parentRef ? ` <span style="color:#666">(in ${esc(r.parentRef)} ${esc(r.parentTitle ?? '')})</span>` : ''} — <em>${esc(r.status)}</em></li>`);
     }
     text.push('');
     html.push('</ul>');

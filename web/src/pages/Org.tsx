@@ -98,6 +98,25 @@ export default function OrgPage() {
                 {m.skills?.map((sk: string) => <SkillChip key={sk} skill={sk} />)}
                 {m.queuedUpdates > 0 && <span className="pill">{m.queuedUpdates} queued</span>}
                 {!m.connected && <NotConnected agent={m} admin={admin} />}
+                {!m.activeRun && m.failure && (
+                  <div className="agent-activity agent-failure" title={m.failure.error}>
+                    <span className="pill failing">⚠ failing</span>
+                    <span>
+                      last run{m.failure.itemRef && <> on <RefLink refStr={m.failure.itemRef} /></>} failed <Time iso={m.failure.at} />:{' '}
+                      <span className="failure-error">{shortError(m.failure.error)}</span>
+                      {admin && <> · <Link to={`/agents/${m.id}?tab=activity`}>details</Link></>}
+                    </span>
+                  </div>
+                )}
+                {!m.activeRun && !m.failure && m.retrying && (
+                  <div className="agent-activity agent-failure" title={m.retrying.error}>
+                    <span className="pill failing">retrying</span>
+                    <span>
+                      an update couldn’t start and will be tried again: <span className="failure-error">{shortError(m.retrying.error)}</span>
+                      {admin && <> · <Link to={`/agents/${m.id}?tab=activity`}>details</Link></>}
+                    </span>
+                  </div>
+                )}
                 {m.activeRun && (
                   <div className="agent-activity">
                     <Working run={m.activeRun.id} />
@@ -256,4 +275,10 @@ export function FormModal(props: {
       </form>
     </Modal>
   );
+}
+
+/** One line of an error for the agents list; the full text is in the tooltip and on the agent's activity tab. */
+function shortError(e: string) {
+  const line = (e ?? '').split('\n')[0].trim();
+  return line.length > 140 ? `${line.slice(0, 140)}…` : line;
 }
