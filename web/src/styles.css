@@ -505,3 +505,8 @@ code.inherited { margin-right: 6px; }
 h1, h2, .board-head h1, .column header h3 { font-family: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; letter-spacing: -0.01em; }
 h1 { font-weight: 800; }
 ::selection { background: var(--brand); color: var(--brand-ink); }
+
+/* An agent that is failing (last run errored, or updates waiting to retry) */
+.agent-failure { color: var(--text); }
+.pill.failing { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); font-weight: 600; }
+.failure-error { color: var(--danger); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; word-break: break-word; }

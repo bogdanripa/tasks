@@ -629,6 +629,10 @@ assert.match((await api('GET', `/api/items/${wrap.ref}`)).comments.at(-1).body, 
 await api('PATCH', `/api/agents/${house.agent.id}`, { runtime: { providerId: prov.id, model: 'fake-401' } });
 const refused = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Bad key', status: 'Todo', assignee: house.agent.id });
 assert.match((await runFor(refused.ref)).error, /model call failed.*Incorrect API key/);
+// The org page shows the agent as failing, with what went wrong and where.
+const failingAgent = (await api('GET', `/api/orgs/${org}`)).members.find((m: any) => m.id === house.agent.id);
+assert.equal(failingAgent.failure?.itemRef, refused.ref, 'the org page shows the failed run');
+assert.match(failingAgent.failure.error, /Incorrect API key/);
 // ---- GitHub: install (verified), project repository, per-run repo access, webhooks ----
 const repoFiles: Record<string, Record<string, string>> = { main: { 'README.md': '# pong' } };
 const repos: Record<string, Record<string, Record<string, string>>> = { pong: repoFiles, fresh: {} }; // fresh: a brand-new empty repo
@@ -759,6 +763,8 @@ tokenRequests = [];
 const pongGh = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Pong on GitHub Pages', status: 'Todo', assignee: house.agent.id });
 const devRun = await runFor(pongGh.ref);
 assert.equal(devRun.error, null);
+assert.equal((await api('GET', `/api/orgs/${org}`)).members.find((m: any) => m.id === house.agent.id).failure, null, 'a good run clears it');
+console.log('✓ org page: a failing agent shows its last error, and a good run clears it');
 const pongGhNow = await api('GET', `/api/items/${pongGh.ref}`);
 assert.equal(pongGhNow.item.status, 'Done');
 assert.match(pongGhNow.comments.at(-1).body, /octo\.github\.io\/pong/);
@@ -1418,7 +1424,7 @@ console.log('✓ email tables: timezone, prefs (explicit choice per scope), one 
   await api('POST', '/auth/dev', { email: `prefs-${run}@example.com` });
   const me = await api('GET', '/api/me');
   assert.equal(me.timezone, null);
-  assert.deepEqual((await api('GET', '/api/me/email')).topics, { assignedSummary: true }); // default on
+  assert.deepEqual((await api('GET', '/api/me/email')).topics, { assignedSummary: true, projectDigest: { enabled: false, projects: [] } }); // summary on, digest off by default (TAS-43)
   await assert.rejects(api('PUT', '/api/me/timezone', { timezone: 'Mars/Base' }), /400/);
   assert.equal((await api('PUT', '/api/me/timezone', { timezone: 'Europe/Bucharest' })).timezone, 'Europe/Bucharest');
   assert.equal((await api('PUT', '/api/me/timezone', { timezone: 'Asia/Tokyo' })).timezone, 'Europe/Bucharest'); // never overwrites
@@ -1544,7 +1550,7 @@ console.log('✓ email prefs: timezone (set-once vs explicit), signed unsubscrib
 
   // Cap: 200 rows plus "and N more".
   const { renderSummary, SUMMARY_CAP } = await import('../src/assignedSummary.js');
-  const rows = Array.from({ length: SUMMARY_CAP + 7 }, (_, i) => ({ ref: `o/K-${i + 1}`, title: `t${i}`, status: 'Todo', project_key: 'K', project_name: 'K', org_slug: 'o', parent_ref: null, parent_title: null }));
+  const rows = Array.from({ length: SUMMARY_CAP + 7 }, (_, i) => ({ ref: `o/K-${i + 1}`, title: `t${i}`, status: 'Todo', projectKey: 'K', projectName: 'K', orgSlug: 'o', parentRef: null, parentTitle: null }));
   const capped = renderSummary(rows, tok);
   assert.equal((capped.text.match(/^  o\/K-/gm) ?? []).length, SUMMARY_CAP);
   assert.ok(capped.text.includes('…and 7 more') && capped.subject.startsWith(`Your open items: ${SUMMARY_CAP + 7} in 1 project`));
