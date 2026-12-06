@@ -41,6 +41,8 @@ export type Pending = {
   id: number;
   reason: string;
   attempts: number;
+  /** When the notification was made (the change that caused it). */
+  createdAt: Date;
   agentId: string;
   agentName: string;
   agentOrgId: string;
@@ -434,10 +436,20 @@ export async function processRoutineQueue(rows: Pending[]) {
     const ready = unblocked.filter((r) => !repoless.includes(r));
     // Changes another agent made mid-run wait for that run to end: it may still be linking or editing them.
     const makers = [...new Set(ready.filter((r) => r.actorKind === 'agent' && r.actorId !== agentId).map((r) => r.actorId))];
-    const running = makers.length
-      ? new Set((await sql`select distinct agent_id from agent_runs where agent_id in ${sql(makers)} and finished_at is null and status = 'fired'`).map((x) => x.agentId))
-      : new Set<string>();
-    const held = ready.filter((r) => r.actorKind === 'agent' && running.has(r.actorId));
+    // Only the run that made the change counts: one that started before it and hasn't finished. A maker that
+    // finished that run and started its next (agents often work back to back) no longer holds anything, or
+    // its hand-offs would wait for as long as it stays busy.
+    const runningSince = new Map<string, Date>(
+      makers.length
+        ? (await sql`
+            select agent_id, min(created_at) as since from agent_runs
+            where agent_id in ${sql(makers)} and finished_at is null and status = 'fired' group by agent_id`).map((x) => [x.agentId, x.since])
+        : [],
+    );
+    const held = ready.filter((r) => {
+      const since = r.actorKind === 'agent' ? runningSince.get(r.actorId) : undefined;
+      return since !== undefined && new Date(since) <= new Date(r.createdAt);
+    });
     if (held.length) await defer(held.map((r) => r.id), new Date(Date.now() + 5_000));
     const live = ready.filter((r) => !held.includes(r));
     if (!live.length) continue;

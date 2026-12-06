@@ -12,6 +12,7 @@ import { HttpError } from './errors.js';
 import { authRoutes } from './auth.js';
 import { apiRoutes } from './routes.js';
 import { mcpRoutes } from './mcp.js';
+import { oauthRoutes } from './oauth.js';
 import { startDeliveryWorker } from './delivery.js';
 import { collectRoutes } from './apidoc.js';
 import { startMailScheduler } from './mailScheduler.js';
@@ -33,6 +34,10 @@ app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, 
     done(new HttpError(400, 'Invalid JSON body'), undefined);
   }
 });
+// Form posts: OAuth's token endpoint and consent form, and one-click unsubscribe (which ignores the body).
+app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
+  done(null, Object.fromEntries(new URLSearchParams(body as string)));
+});
 collectRoutes(app); // before any route, so /api/help sees them all
 
 app.setErrorHandler((err, req, reply) => {
@@ -52,6 +57,7 @@ app.get('/healthz', { logLevel: 'warn' }, async () => {
 authRoutes(app);
 apiRoutes(app);
 mcpRoutes(app);
+oauthRoutes(app);
 
 // Built web output: the public site at the root (/, /docs/) and the app under /app. In production the
 // CDN serves these same files first; this is the fallback and what local builds use.

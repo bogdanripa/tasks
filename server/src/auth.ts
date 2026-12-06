@@ -88,6 +88,11 @@ async function upsertHuman(p: { sub: string | null; email: string; name: string;
   });
 }
 
+/** Only paths on this site: never another host (open redirect) or a protocol-relative //host. */
+function safeNext(next: string | undefined) {
+  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : undefined;
+}
+
 const googleJwks = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 
 export function authRoutes(app: FastifyInstance) {
@@ -95,9 +100,12 @@ export function authRoutes(app: FastifyInstance) {
 
   app.get('/auth/config', async () => ({ google: !!config.googleClientId, dev: config.devLogin }));
 
-  app.get('/auth/google', async (_req, reply) => {
+  // ?next=/path returns there after signing in (the OAuth consent page uses it). It rides inside the state,
+  // so this response still sets a single cookie.
+  app.get<{ Querystring: { next?: string } }>('/auth/google', async (req, reply) => {
     if (!config.googleClientId) throw new HttpError(500, 'Google sign-in is not configured');
-    const state = token(16);
+    const next = safeNext(req.query.next);
+    const state = next ? `${token(16)}.${Buffer.from(next).toString('base64url')}` : token(16);
     reply.setCookie('oauth_state', state, { path: '/auth', httpOnly: true, sameSite: 'lax', secure: config.production, maxAge: 600 });
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     url.search = new URLSearchParams({
@@ -142,7 +150,8 @@ export function authRoutes(app: FastifyInstance) {
       picture: payload.picture as string | undefined,
     });
     await startSession(reply, id);
-    return reply.redirect('/app/');
+    const next = safeNext(state.includes('.') ? Buffer.from(state.split('.')[1], 'base64url').toString() : undefined);
+    return reply.redirect(next ?? '/app/');
   });
 
   if (config.devLogin) {

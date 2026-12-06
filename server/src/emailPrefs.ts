@@ -138,8 +138,7 @@ async function confirmPage(t: string, topic: string, scope: string, on: boolean)
 }
 
 export function emailRoutes(app: FastifyInstance) {
-  // RFC 8058 one-click posts a form body ("List-Unsubscribe=One-Click"); accept and ignore it.
-  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, _body, done) => done(null, {}));
+  // RFC 8058 one-click posts a form body ("List-Unsubscribe=One-Click"); the shared form parser (index.ts) accepts it and it's ignored.
 
   async function apply(t: unknown, enabled: boolean) {
     const tok = readToken(t);
