@@ -984,6 +984,51 @@ assert.ok((await api('GET', `/api/agents/${house.agent.id}`)).deliveries.some((n
 const deletedEvent = (await api('GET', `/api/projects/${org}/WEB/timeline`)).find((e: any) => e.type === 'item.deleted' && !e.data.blocked);
 assert.equal(deletedEvent?.data.ref, doomed.ref, 'the timeline keeps a line for it');
 console.log('✓ delete: people only, an issue takes its tasks, blocked work is freed, the timeline remembers');
+// OAuth for MCP clients (Claude's connectors): discovery from the 401, registration, consent, PKCE, token.
+{
+  const { createHash, randomBytes } = await import('node:crypto');
+  const unauth = await fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: '{}' });
+  assert.equal(unauth.status, 401);
+  const metaUrl = /resource_metadata="([^"]+)"/.exec(unauth.headers.get('www-authenticate') ?? '')?.[1];
+  assert.ok(metaUrl, 'the 401 points at the resource metadata');
+  const prm = await (await fetch(metaUrl!.replace(/^https?:\/\/[^/]+/, BASE))).json();
+  assert.match(prm.resource, /\/mcp$/);
+  const asm = await (await fetch(`${BASE}/.well-known/oauth-authorization-server`)).json();
+  assert.deepEqual(asm.code_challenge_methods_supported, ['S256']);
+  const redirect = 'https://claude.example/api/mcp/auth_callback';
+  const reg = await (await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: [redirect] }) })).json();
+  assert.match(reg.client_id, /^mcp_/);
+  assert.equal((await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: ['http://evil.example/cb'] }) })).status, 400, 'plain http only on localhost');
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const q = new URLSearchParams({ client_id: reg.client_id, redirect_uri: redirect, response_type: 'code', state: 'st8', code_challenge: challenge, code_challenge_method: 'S256' });
+  const signedOut = await fetch(`${BASE}/oauth/authorize?${q}`, { redirect: 'manual' });
+  assert.match(signedOut.headers.get('location') ?? '', /^\/auth\/google\?next=%2Foauth%2Fauthorize/, 'signed out: sign in first, then come back');
+  const consent = await fetch(`${BASE}/oauth/authorize?${q}`, { headers: { cookie } });
+  assert.equal(consent.status, 200);
+  assert.match(await consent.text(), /<b>Claude<\/b> wants to use Mustered as/);
+  const approve = (decision: string) => fetch(`${BASE}/oauth/authorize`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...Object.fromEntries(q), decision }).toString() });
+  assert.match((await approve('deny')).headers.get('location')!, /error=access_denied&state=st8/);
+  const loc = new URL((await approve('allow')).headers.get('location')!);
+  assert.equal(loc.origin + loc.pathname, redirect);
+  assert.equal(loc.searchParams.get('state'), 'st8');
+  const code = loc.searchParams.get('code')!;
+  const tokenReq = (v: string) => fetch(`${BASE}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: v, client_id: reg.client_id, redirect_uri: redirect }).toString() });
+  assert.equal((await tokenReq('wrong-verifier')).status, 400, 'PKCE: a wrong verifier is refused (and burns the code)');
+  const verifier2 = randomBytes(32).toString('base64url');
+  const q2 = new URLSearchParams({ ...Object.fromEntries(q), code_challenge: createHash('sha256').update(verifier2).digest('base64url') });
+  const loc2 = new URL((await fetch(`${BASE}/oauth/authorize`, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...Object.fromEntries(q2), decision: 'allow' }).toString() })).headers.get('location')!);
+  const tok = await fetch(`${BASE}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: loc2.searchParams.get('code')!, code_verifier: verifier2, client_id: reg.client_id, redirect_uri: redirect }).toString() });
+  const { access_token, token_type } = await tok.json();
+  assert.equal(token_type, 'Bearer');
+  const me = await mcp(access_token, 'list_members', { org });
+  assert.ok(JSON.stringify(me).includes('Alice'), 'the token works on /mcp as the person who allowed it');
+  assert.equal((await fetch(`${BASE}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: loc2.searchParams.get('code')!, code_verifier: verifier2, client_id: reg.client_id }).toString() })).status, 400, 'a code works once');
+  assert.ok((await api('GET', '/api/me/keys')).some((k: any) => k.name === 'Claude (connected app)'), 'listed (and revocable) with personal keys');
+  const ext = await fetch(`${BASE}/auth/google?next=//evil.example`, { redirect: 'manual' });
+  assert.doesNotMatch(ext.headers.get('location') ?? '', /evil/, 'next never leaves the site');
+  console.log('✓ OAuth for MCP clients: discovery, registration, consent, PKCE, single-use code, token works on /mcp');
+}
 // Start now: skip the quiet period on an item doomedWaits for its agent.
 await api('PATCH', `/api/agents/${house.agent.id}`, { runtime: { providerId: prov.id, model: 'fake-idle' } });
 const soon = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Start me now', status: 'Todo', assignee: house.agent.id });
@@ -993,6 +1038,14 @@ assert.equal((await api('POST', `/api/start-now/${soon.ref}`)).started, 1);
 await runFor(soon.ref);
 await assert.rejects(api('POST', `/api/start-now/${soon.ref}`), /Nothing is waiting/);
 console.log('✓ start now: the board shows when an agent starts, and a person can skip the wait');
+// A hand-off from an agent waits only for the run that made it. An agent working back to back (its next run
+// already started) mustn't hold the hand-off for as long as it stays busy.
+const handed = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Review my change', status: 'Todo', assignee: house.agent.id }, hooked.key.key);
+await db`insert into agent_runs (agent_id, item_id, reasons, status, created_at)
+         values (${hooked.agent.id}, ${handed.id}, '{assigned}', 'fired', now() + interval '1 second')`; // the maker's next run
+assert.equal((await runFor(handed.ref)).error, null, 'the hand-off starts while its maker is on its next run');
+await db`update agent_runs set finished_at = now() where agent_id = ${hooked.agent.id} and finished_at is null`;
+console.log('✓ an agent working back to back doesn’t hold its hand-offs');
 // An agent's comment on another agent's item is a note: in their inbox, but no run.
 const noted = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Someone else’s item', status: 'Todo', assignee: rAgent.agent.id });
 await api('POST', `/api/comments/${noted.ref}`, { body: 'FYI: found the cause' }, house.key.key);

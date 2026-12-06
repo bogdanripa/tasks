@@ -4,6 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { authenticate, type Actor } from './auth.js';
 import { config } from './config.js';
+import { mcpAuthChallenge } from './oauth.js';
 import { HttpError } from './errors.js';
 import { waitForWork } from './delivery.js';
 import * as d from './domain.js';
@@ -170,8 +171,9 @@ export function mcpRoutes(app: FastifyInstance) {
   app.post('/mcp', { bodyLimit: config.images.maxRequestBytes }, async (req, reply) => {
     const actor = await authenticate(req);
     if (!actor) {
-      reply.header('www-authenticate', `Bearer realm="${config.publicUrl}"`);
-      return reply.code(401).send({ jsonrpc: '2.0', error: { code: -32001, message: 'Send Authorization: Bearer <api key>' }, id: null });
+      // Points OAuth clients (e.g. Claude's connectors) at the discovery document; API keys work as before.
+      reply.header('www-authenticate', mcpAuthChallenge());
+      return reply.code(401).send({ jsonrpc: '2.0', error: { code: -32001, message: 'Sign in with OAuth, or send Authorization: Bearer <api key>' }, id: null });
     }
     const server = buildServer(actor);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
