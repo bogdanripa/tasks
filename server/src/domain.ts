@@ -133,7 +133,7 @@ export async function recordEvent(e: EventInput) {
   return mutate((tx) => emit(tx, e));
 }
 
-async function emit(tx: Db, e: EventInput): Promise<number> {
+export async function emit(tx: Db, e: EventInput): Promise<number> {
   const [row] = await tx`
     insert into events (org_id, project_id, item_id, actor_id, type, data)
     values (${e.orgId}, ${e.projectId ?? null}, ${e.itemId ?? null}, ${e.actorId}, ${e.type}, ${tx.json(e.data ?? {})})
@@ -417,7 +417,7 @@ export async function orgDetail(actor: Actor, slug: string) {
         ) t
       ) w on a.kind = 'human'
       where m.org_id = ${org.id} order by a.kind desc, a.name`,
-    org.role === 'member' ? [] : sql`select email, role, created_at from invites where org_id = ${org.id} order by created_at`,
+    org.role === 'member' ? [] : sql`select email, role, created_at, sent_at from invites where org_id = ${org.id} and accepted_at is null order by created_at`,
   ]);
   // Runs unconditionally for every member; a human account has no agent_runs/relevant notifications rows, so
   // both lateral subqueries return null/0 for them and activeRun/queuedUpdates are simply unused on those rows.
@@ -523,25 +523,8 @@ export async function removeMember(actor: Actor, slug: string, accountId: string
 
 export async function cancelInvite(actor: Actor, slug: string, email: string) {
   const org = await resolveOrg(actor, slug, true);
-  const rows = await sql`delete from invites where org_id = ${org.id} and email = ${email.toLowerCase()} returning email`;
+  const rows = await sql`delete from invites where org_id = ${org.id} and email = ${email.toLowerCase()} and accepted_at is null returning email`;
   if (!rows.length) throw notFound('Invite');
-}
-
-export async function inviteMember(actor: Actor, slug: string, email: string, role: 'admin' | 'member') {
-  const org = await resolveOrg(actor, slug, true);
-  email = email.trim().toLowerCase();
-  return mutate(async (tx) => {
-    const [existing] = await tx`select id from accounts where lower(email) = ${email} and kind = 'human'`;
-    if (existing) {
-      await tx`insert into memberships (org_id, account_id, role) values (${org.id}, ${existing.id}, ${role}) on conflict do nothing`;
-      await emit(tx, { orgId: org.id, actorId: actor.id, type: 'member.added', data: { email, role } });
-      return { added: true };
-    }
-    await tx`
-      insert into invites (org_id, email, role, invited_by) values (${org.id}, ${email}, ${role}, ${actor.id})
-      on conflict (org_id, email) do update set role = excluded.role`;
-    return { invited: true };
-  });
 }
 
 function checkWebhook(url: string | null | undefined) {

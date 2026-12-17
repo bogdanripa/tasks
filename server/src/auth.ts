@@ -79,11 +79,12 @@ async function upsertHuman(p: { sub: string | null; email: string; name: string;
         google_sub = coalesce(accounts.google_sub, excluded.google_sub),
         avatar_url = coalesce(excluded.avatar_url, accounts.avatar_url)
       returning id`;
+    const email = p.email.toLowerCase();
     await tx`
       insert into memberships (org_id, account_id, role)
-      select org_id, ${account.id}, role from invites where email = ${p.email}
+      select org_id, ${account.id}, role from invites where email = ${email} and accepted_at is null
       on conflict do nothing`;
-    await tx`delete from invites where email = ${p.email}`;
+    await tx`update invites set accepted_at = now() where email = ${email} and accepted_at is null`;
     return account.id as string;
   });
 }
@@ -102,7 +103,8 @@ export function authRoutes(app: FastifyInstance) {
 
   // ?next=/path returns there after signing in (the OAuth consent page uses it). It rides inside the state,
   // so this response still sets a single cookie.
-  app.get<{ Querystring: { next?: string } }>('/auth/google', async (req, reply) => {
+  // ?hint=email preselects that Google account (the invite page passes the invited address).
+  app.get<{ Querystring: { next?: string; hint?: string } }>('/auth/google', async (req, reply) => {
     if (!config.googleClientId) throw new HttpError(500, 'Google sign-in is not configured');
     const next = safeNext(req.query.next);
     const state = next ? `${token(16)}.${Buffer.from(next).toString('base64url')}` : token(16);
@@ -115,6 +117,7 @@ export function authRoutes(app: FastifyInstance) {
       scope: 'openid email profile',
       state,
       prompt: 'select_account',
+      ...(req.query.hint && /^[^\s@]{1,200}@[^\s@]{1,200}$/.test(req.query.hint) ? { login_hint: req.query.hint } : {}),
     }).toString();
     return reply.redirect(url.toString());
   });

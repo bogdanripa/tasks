@@ -1343,12 +1343,32 @@ console.log('✓ project settings: columns rename/swap/add, removal guarded, don
 
 // ---- Members and agents: rename, delete (deactivate), remove people, cancel invites ----
 const aliceCookie = cookie;
-await api('POST', `/api/orgs/${org}/invites`, { email: `bob-${run}@example.com` });
-await api('POST', `/api/orgs/${org}/invites`, { email: `carol-${run}@example.com` });
+const bobInvite = await api('POST', `/api/orgs/${org}/invites`, { email: `Bob-${run}@Example.com` });
+assert.equal(bobInvite.status, 'invited');
+assert.equal(bobInvite.email, `bob-${run}@example.com`, 'addresses are lowercased');
+const bobToken = bobInvite.link.split('/invite/')[1];
+const carolInvites = await api('POST', `/api/orgs/${org}/invites`, { emails: [`carol-${run}@example.com`, `dave-${run}@example.com`], role: 'member' });
+assert.deepEqual(carolInvites.results.map((r: any) => r.status), ['invited', 'member'], 'several at once; members are reported, not re-invited');
+const carolToken = carolInvites.results[0].link.split('/invite/')[1];
+await assert.rejects(api('POST', `/api/orgs/${org}/invites`, { email: 'not-an-email' }), /isn’t an email address/);
 cookie = '';
+const bobPage = await api('GET', `/api/invites/${bobToken}`); // no sign-in needed
+assert.equal(bobPage.status, 'pending');
+assert.equal(bobPage.email, `bob-${run}@example.com`);
+assert.equal(bobPage.inviter, 'Alice');
+assert.equal((await api('GET', '/api/invites/nonsense')).status, 'unknown');
+cookie = aliceCookie;
+const resent = await api('POST', `/api/orgs/${org}/invites/${encodeURIComponent(`bob-${run}@example.com`)}/resend`);
+assert.notEqual(resent.link, bobInvite.link, 'resending makes a new link');
+cookie = '';
+assert.equal((await api('GET', `/api/invites/${bobToken}`)).status, 'unknown', 'and the old one stops working');
+const bobToken2 = resent.link.split('/invite/')[1];
 const bob = await api('POST', '/auth/dev', { email: `bob-${run}@example.com`, name: `Bob ${run}` }).then(() => api('GET', '/api/me'));
 const bobCookie = cookie;
+assert.equal((await api('GET', `/api/invites/${bobToken2}`)).status, 'accepted', 'signing in as the invited address accepts it');
+assert.ok((await api('GET', '/api/me')).orgs.some((o: any) => o.slug === org));
 cookie = aliceCookie;
+assert.ok(!(await api('GET', `/api/orgs/${org}`)).invites.some((i: any) => i.email.startsWith('bob')), 'accepted invites leave the pending list');
 const bobTask = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Bob owns this', assignee: bob.id });
 cookie = bobCookie;
 const aliceId = (await api('GET', `/api/orgs/${org}`)).members.find((m: any) => m.role === 'owner').id;
@@ -1357,6 +1377,7 @@ cookie = aliceCookie;
 await assert.rejects(api('DELETE', `/api/orgs/${org}/members/${aliceId}`), /at least one owner/);
 await api('DELETE', `/api/orgs/${org}/invites/carol-${run}@example.com`);
 assert.ok(!(await api('GET', `/api/orgs/${org}`)).invites.some((i: any) => i.email.startsWith('carol')));
+assert.equal((await api('GET', `/api/invites/${carolToken}`)).status, 'unknown', 'a canceled invite’s link stops working');
 const removed = await api('DELETE', `/api/orgs/${org}/members/${bob.id}`);
 assert.equal(removed.unassigned, 1);
 const bobTaskAfter = await api('GET', `/api/items/${bobTask.ref}`);

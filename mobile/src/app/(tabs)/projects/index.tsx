@@ -27,7 +27,7 @@ export default function Projects() {
       ListHeaderComponent={<View style={{ paddingHorizontal: 16 }}><ErrorNote error={error} /></View>}
       ListEmptyComponent={
         <Empty title="No projects yet">
-          {me?.orgs.length ? 'Create a project on the web, and it shows up here.' : 'You’re not in an organization yet. Create one on the web, or ask a teammate to invite your email.'}
+          {me?.orgs.length ? 'Create a project on the web, and it shows up here.' : `You’re not in an organization yet. Create one on the web, or ask a teammate to invite ${me?.email ?? 'your email'}.`}
         </Empty>
       }
       renderSectionHeader={({ section }) => (

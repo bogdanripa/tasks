@@ -15,6 +15,7 @@ import * as connectors from './connectors.js';
 import * as values from './projectValues.js';
 import * as alerts from './alerts.js';
 import * as push from './push.js';
+import * as invites from './invites.js';
 import { watchdogTick } from './watchdog.js';
 import { emailRoutes } from './emailPrefs.js';
 
@@ -101,9 +102,28 @@ export function apiRoutes(app: FastifyInstance) {
   });
   route(app, 'POST', '/api/orgs/:org/invites', {
     section: 'Organizations',
-    summary: 'invite a person by Google account email (admins); they join on next sign-in',
-    body: z.object({ email: z.email(), role: z.enum(['admin', 'member']).default('member') }),
-  }, async (req, { body }) => d.inviteMember(await requireActor(req), req.params.org, body.email, body.role));
+    summary: 'invite people by Google account email (admins): emails them a link, and returns it to share; anyone who already has an account is added right away',
+    body: z.object({
+      email: z.string().min(3).max(320).optional().describe('one address'),
+      emails: z.array(z.string().min(3).max(320)).min(1).max(50).optional().describe('or several'),
+      role: z.enum(['admin', 'member']).default('member'),
+    }),
+  }, async (req, { body }) => {
+    const actor = await requireActor(req);
+    const list = [...new Set([...(body.emails ?? []), ...(body.email ? [body.email] : [])].map((e) => e.trim().toLowerCase()).filter(Boolean))];
+    if (!list.length) throw badRequest('Give an email address');
+    const results = [];
+    for (const email of list) results.push(await invites.inviteMember(actor, req.params.org, email, body.role));
+    return body.emails ? { results } : results[0];
+  });
+  route(app, 'POST', '/api/orgs/:org/invites/:email/resend', {
+    section: 'Organizations',
+    summary: 'send a pending invite again, with a new link (the old link stops working) (admins)',
+  }, async (req) => invites.resendInvite(await requireActor(req), req.params.org, decodeURIComponent(req.params.email)));
+  route(app, 'GET', '/api/invites/:token', {
+    section: 'Organizations',
+    summary: 'what an invite link is for (no sign-in needed): the organization, who sent it and the invited email',
+  }, async (req) => invites.getInvite(req.params.token));
   route(app, 'DELETE', '/api/orgs/:org/invites/:email', { section: 'Organizations', summary: 'cancel a pending invite (admins)' }, async (req) => {
     await d.cancelInvite(await requireActor(req), req.params.org, req.params.email);
     return { ok: true };

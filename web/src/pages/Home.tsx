@@ -33,7 +33,12 @@ export default function Home() {
 
       <section>
         <h2>Your organizations</h2>
-        {me.orgs.length === 0 && <p className="muted">You’re not in any organization yet. Create one, or ask a teammate to invite your email.</p>}
+        {me.orgs.length === 0 && (
+          <p className="muted">
+            You’re not in any organization yet. Create one below, or ask a teammate to invite <b>{me.email}</b>. If you were invited at
+            another address, open the link in that email to switch accounts.
+          </p>
+        )}
         <div className="cards">
           {me.orgs.map((o) => (
             <Link key={o.id} to={`/${o.slug}`} className="card org-card">

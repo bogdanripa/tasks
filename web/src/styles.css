@@ -510,3 +510,13 @@ h1 { font-weight: 800; }
 .agent-failure { color: var(--text); }
 .pill.failing { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); font-weight: 600; }
 .failure-error { color: var(--danger); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; word-break: break-word; }
+
+/* Invite landing page and dialog */
+.invite-card h2 { font-size: 20px; margin: 0; line-height: 1.3; }
+.invite-card .button, .invite-card button { justify-content: center; text-align: center; }
+.button.ghost { background: transparent; border-color: transparent; }
+.warn-note { background: var(--accent-soft, #fff0bf); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.invite-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.invite-results li { display: flex; flex-direction: column; gap: 4px; }
+.invite-results .copy-field code { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-card button, .invite-card .button { white-space: normal; }

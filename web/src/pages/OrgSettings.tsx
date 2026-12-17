@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useSession } from '../App';
-import { Avatar, EditableMarkdown, ErrorNote, KindBadge, Modal, SkillChip, SkillsEditor, Tabs, useFetch, useTab } from '../ui';
+import { Avatar, CopyField, EditableMarkdown, ErrorNote, KindBadge, Modal, SkillChip, SkillsEditor, Tabs, timeAgo, useFetch, useTab } from '../ui';
 import { AgentKeyReveal } from './Agent';
 import { FormModal, NotConnected } from './Org';
 import { ProvidersSection } from './Providers';
@@ -18,6 +18,7 @@ export default function OrgSettings() {
   const navigate = useNavigate();
   const [modal, setModal] = useState<'invite' | 'agent' | 'delete' | null>(null);
   const [newAgent, setNewAgent] = useState<any>(null);
+  const [resent, setResent] = useState<InviteResult | null>(null);
   const [tab, setTab] = useTab(ORG_TABS);
 
   if (error) return <div className="page"><ErrorNote error={error} /></div>;
@@ -103,8 +104,18 @@ export default function OrgSettings() {
             <li key={i.email} className="pending">
               <Avatar />
               <span>{i.email}</span>
-              <span className="muted small">invited</span>
+              <span className="muted small">invited {timeAgo(i.sentAt ?? i.createdAt)}</span>
               <span className="role">{i.role}</span>
+              <button
+                className="ghost small"
+                title="Email a new link (the old one stops working)"
+                onClick={async () => {
+                  setResent(await api('POST', `/api/orgs/${org}/invites/${encodeURIComponent(i.email)}/resend`, undefined, { toast: 'Sent again' }));
+                  reload();
+                }}
+              >
+                Resend
+              </button>
               <button
                 className="ghost small danger"
                 onClick={async () => {
@@ -184,18 +195,14 @@ export default function OrgSettings() {
         </section>
       )}
 
-      {modal === 'invite' && (
-        <FormModal
-          title="Invite someone"
-          fields={[{ name: 'email', label: 'Google account email', type: 'email' }]}
-          submitLabel="Invite"
-          note="They join this organization the next time they sign in with Google."
-          onClose={() => setModal(null)}
-          onSubmit={async (v) => {
-            await api('POST', `/api/orgs/${org}/invites`, { email: v.email });
-            reload();
-          }}
-        />
+      {modal === 'invite' && <InviteModal org={org!} orgName={o.name} onClose={() => setModal(null)} onDone={reload} />}
+      {resent && (
+        <Modal title={`Invite sent again to ${resent.email}`} onClose={() => setResent(null)}>
+          <div className="stack">
+            <p className="muted small">The earlier link no longer works. {resent.emailed ? 'This one was emailed, and you can share it yourself too:' : 'This server doesn’t send email, so send them this link yourself:'}</p>
+            <CopyField value={resent.link!} />
+          </div>
+        </Modal>
       )}
       {modal === 'agent' && (
         <FormModal
@@ -330,5 +337,91 @@ function StarterTeam({ org, onDone, missing }: { org: string; onDone: () => void
         </button>
       </div>
     </form>
+  );
+}
+
+type InviteResult = { email: string; status: 'invited' | 'added' | 'member'; role: string; link?: string; emailed?: boolean };
+
+/** Invite one or more people by email, then show what happened to each, with links to share. */
+function InviteModal({ org, orgName, onClose, onDone }: { org: string; orgName: string; onClose: () => void; onDone: () => void }) {
+  const [text, setText] = useState('');
+  const [role, setRole] = useState<'member' | 'admin'>('member');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [results, setResults] = useState<InviteResult[] | null>(null);
+  const emails = [...new Set(text.split(/[\s,;]+/).map((e) => e.trim()).filter(Boolean))];
+
+  if (results) {
+    const unsent = results.some((r) => r.status === 'invited' && !r.emailed);
+    return (
+      <Modal title="Invites" onClose={onClose}>
+        <div className="stack">
+          <ul className="invite-results">
+            {results.map((r) => (
+              <li key={r.email}>
+                <span>
+                  <b>{r.email}</b>{' '}
+                  <span className="muted small">
+                    {r.status === 'invited' ? (r.emailed ? 'invited by email' : 'invited') : r.status === 'added' ? 'had an account, so they’re in now' : 'is already a member'}
+                  </span>
+                </span>
+                {r.link && <CopyField value={r.link} />}
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">
+            {unsent
+              ? 'This server doesn’t send email, so send each person their link. '
+              : 'You can also share a link yourself. '}
+            They sign in with Google as the invited address and land in {orgName}.
+          </p>
+          <button className="primary" onClick={onClose}>Done</button>
+        </div>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title={`Invite people to ${orgName}`} onClose={onClose}>
+      <form
+        className="stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            const r = await api<{ results: InviteResult[] }>('POST', `/api/orgs/${org}/invites`, { emails, role }, { toast: false });
+            setResults(r.results);
+            onDone();
+          } catch (err) {
+            setError((err as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          <span>Google account emails</span>
+          <textarea
+            autoFocus
+            rows={3}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="ana@example.com, ben@example.com"
+          />
+        </label>
+        <label>
+          <span>Role</span>
+          <select value={role} onChange={(e) => setRole(e.target.value as 'member' | 'admin')}>
+            <option value="member">Member: works on the boards</option>
+            <option value="admin">Admin: also manages people, agents and settings</option>
+          </select>
+        </label>
+        <p className="muted small">Each person gets an email with a link to join. People who already use Mustered are added right away.</p>
+        <ErrorNote error={error} />
+        <button className="primary" disabled={busy || !emails.length}>
+          {busy ? 'Inviting…' : emails.length > 1 ? `Invite ${emails.length} people` : 'Invite'}
+        </button>
+      </form>
+    </Modal>
   );
 }
