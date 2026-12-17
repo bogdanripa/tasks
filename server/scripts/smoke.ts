@@ -999,7 +999,12 @@ console.log('✓ delete: people only, an issue takes its tasks, blocked work is 
   const reg = await (await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: [redirect] }) })).json();
   assert.match(reg.client_id, /^mcp_/);
   assert.equal((await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: ['http://evil.example/cb'] }) })).status, 400, 'plain http only on localhost');
-  const verifier = randomBytes(32).toString('base64url');
+  assert.equal((await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: ['javascript://x'] }) })).status, 400, 'no arbitrary schemes');
+  const appReg = await (await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Mustered for iOS', redirect_uris: ['mustered://oauth'] }) })).json();
+  assert.match(appReg.client_id, /^mcp_/, 'the mobile app registers with its own scheme');
+  const appConsent = await fetch(`${BASE}/oauth/authorize?${new URLSearchParams({ client_id: appReg.client_id, response_type: 'code', state: 's', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' })}`, { headers: { cookie } });
+  assert.match(await appConsent.text(), /go back to <b>the Mustered app<\/b>/);
+  const verifier =randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   const q = new URLSearchParams({ client_id: reg.client_id, redirect_uri: redirect, response_type: 'code', state: 'st8', code_challenge: challenge, code_challenge_method: 'S256' });
   const signedOut = await fetch(`${BASE}/oauth/authorize?${q}`, { redirect: 'manual' });

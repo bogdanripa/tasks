@@ -1,0 +1,180 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memberOptions } from '@/components/ItemRow';
+import { useOptionSheet } from '@/components/OptionSheet';
+import { Avatar, Card, ErrorNote, FieldRow } from '@/components/ui';
+import { api, itemHref } from '@/lib/api';
+import { shortRef } from '@/lib/format';
+import { useFetch } from '@/lib/hooks';
+import { useColors, radius } from '@/lib/theme';
+import type { Item, Member, Project } from '@/lib/types';
+
+/**
+ * Create an issue or a task.
+ * - project: "org/KEY" (omit to choose; a triggered issue can go in any project)
+ * - parent: an issue's ref, which makes this a task under it
+ * - triggeredBy: the item that caused this issue (a permanent link)
+ * - status: the column to add it to
+ */
+export default function NewItem() {
+  const params = useLocalSearchParams<{ project?: string; parent?: string; triggeredBy?: string; status?: string }>();
+  const c = useColors();
+  const sheet = useOptionSheet();
+  const isTask = !!params.parent;
+  const [projectRef, setProjectRef] = useState(params.project ?? '');
+  const [org, key] = projectRef ? projectRef.split('/') : [null, null];
+  const projects = useFetch<Project[]>('/api/projects').data ?? [];
+  const project = projects.find((p) => p.ref === projectRef);
+  const orgData = useFetch<{ members: Member[]; skills?: string[] }>(org ? `/api/orgs/${org}` : null).data;
+  const members = orgData?.members ?? [];
+
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [skill, setSkill] = useState<string | null>(null);
+  const [assignee, setAssignee] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(params.status ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const what = isTask ? 'task' : 'issue';
+  const heading = isTask ? `New task in ${shortRef(params.parent!)}` : params.triggeredBy ? `Triggered by ${shortRef(params.triggeredBy)}` : 'New issue';
+  const assigneeMember = members.find((m) => m.id === assignee);
+
+  const create = async () => {
+    if (!title.trim() || !org || !key) return;
+    setBusy(true);
+    try {
+      const created = await api<Item>('POST', `/api/projects/${org}/${key}/items`, {
+        type: what,
+        title: title.trim(),
+        body: body.trim() || undefined,
+        parent: params.parent,
+        triggeredBy: params.triggeredBy,
+        assignee,
+        skill,
+        status: status ?? undefined,
+      });
+      if (params.triggeredBy) router.replace(itemHref(created.ref));
+      else router.back();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          title: heading,
+          headerLeft: () => (
+            <Pressable onPress={() => router.back()} hitSlop={10}>
+              <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
+            </Pressable>
+          ),
+          headerRight: () => (
+            <Pressable onPress={create} disabled={!title.trim() || !projectRef || busy} hitSlop={10}>
+              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '700', opacity: !title.trim() || !projectRef || busy ? 0.4 : 1 }}>Create</Text>
+            </Pressable>
+          ),
+        }}
+      />
+      {sheet.element}
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <TextInput
+          autoFocus
+          multiline
+          submitBehavior="blurAndSubmit"
+          value={title}
+          onChangeText={setTitle}
+          placeholder={isTask ? 'What needs doing?' : 'What’s needed?'}
+          placeholderTextColor={c.muted}
+          style={[styles.input, { fontSize: 20, fontWeight: '600', color: c.text, backgroundColor: c.surface, borderColor: c.border }]}
+        />
+        <TextInput
+          multiline
+          value={body}
+          onChangeText={setBody}
+          placeholder="Details (optional, Markdown)"
+          placeholderTextColor={c.muted}
+          style={[styles.input, { minHeight: 120, fontSize: 16, color: c.text, backgroundColor: c.surface, borderColor: c.border, textAlignVertical: 'top' }]}
+        />
+        <Card>
+          {!params.project && (
+            <FieldRow
+              label="Project"
+              value={project ? `${project.ref} · ${project.name}` : 'Choose…'}
+              onPress={async () => {
+                const v = await sheet.open({
+                  title: 'In project',
+                  selected: projectRef,
+                  search: projects.length > 8,
+                  options: projects.map((p) => ({ value: p.ref!, label: p.name, hint: p.ref, group: p.orgSlug })),
+                });
+                if (v && v !== projectRef) {
+                  setProjectRef(v);
+                  setAssignee(null);
+                  setStatus(null);
+                }
+              }}
+            />
+          )}
+          {!isTask && project && (
+            <FieldRow
+              label="Column"
+              value={status ?? project.columns[0]}
+              onPress={async () => {
+                const v = await sheet.open({ title: 'Column', selected: status ?? project.columns[0], options: project.columns.slice(0, -1).map((s) => ({ value: s, label: s })) });
+                if (v) setStatus(v);
+              }}
+            />
+          )}
+          <FieldRow
+            label="Needs skill"
+            value={skill ?? 'none'}
+            onPress={async () => {
+              const v = await sheet.open({
+                title: 'Needs skill',
+                message: 'With no assignee, it goes to the least busy member with this skill.',
+                selected: skill ?? '__none',
+                custom: { placeholder: 'Type a skill, e.g. backend' },
+                options: [{ value: '__none', label: 'None' }, ...(orgData?.skills ?? []).map((s) => ({ value: s, label: s }))],
+              });
+              if (v !== undefined) setSkill(v === '__none' ? null : v);
+            }}
+          />
+          <FieldRow
+            label="Assign to"
+            last
+            onPress={
+              org
+                ? async () => {
+                    const v = await sheet.open({
+                      title: 'Assign to',
+                      selected: assignee ?? '__none',
+                      search: members.length > 8,
+                      options: memberOptions(members, [{ value: '__none', label: skill ? 'By skill' : 'Unassigned' }]),
+                    });
+                    if (v !== undefined) setAssignee(v === '__none' ? null : v);
+                  }
+                : undefined
+            }
+            value={
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {assigneeMember && <Avatar name={assigneeMember.name} kind={assigneeMember.kind} size={22} />}
+                <Text style={{ color: assigneeMember ? c.text : c.muted, fontSize: 15 }}>{assigneeMember?.name ?? (skill ? 'By skill' : 'Unassigned')}</Text>
+              </View>
+            }
+          />
+        </Card>
+        {params.triggeredBy && <Text style={{ color: c.muted, fontSize: 13 }}>The “triggered” link is permanent, so the chain stays traceable.</Text>}
+        <ErrorNote error={error} />
+      </ScrollView>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  input: { borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, padding: 12 },
+});
