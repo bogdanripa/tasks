@@ -137,6 +137,17 @@ export function apiRoutes(app: FastifyInstance) {
   route(app, 'GET', '/api/orgs/:org/ai-providers/:id/models', { section: 'AI providers', summary: 'models a provider key can use (also tests the key)' }, async (req) =>
     llm.providerModels(await requireActor(req), req.params.org, req.params.id),
   );
+  route(app, 'PUT', '/api/orgs/:org/ai-providers/:id/prices', {
+    section: 'AI providers',
+    summary: 'what each model costs, in $ per 1M tokens (admins); in-house runs on a priced model log their cost',
+    body: z.object({
+      prices: z.record(z.string().min(1).max(200), z.object({
+        input: z.number().min(0).max(10000),
+        cachedInput: z.number().min(0).max(10000).optional(),
+        output: z.number().min(0).max(10000),
+      })),
+    }),
+  }, async (req, { body }) => llm.setProviderPrices(await requireActor(req), req.params.org, req.params.id, body.prices));
   route(app, 'DELETE', '/api/orgs/:org/ai-providers/:id', { section: 'AI providers', summary: 'remove a provider (admins); agents using it stop until given another' }, async (req) => {
     await llm.deleteProvider(await requireActor(req), req.params.org, req.params.id);
     return { ok: true };
@@ -323,7 +334,7 @@ export function apiRoutes(app: FastifyInstance) {
         where n.account_id = ${agent.id} order by n.id desc limit 30`,
       sql`
         select r.id, r.status, r.reasons, r.session_url, r.error, r.created_at, r.finished_at, v.ref as item_ref, v.title as item_title,
-               k.last_used_at, r.runtime, r.model, r.steps, r.input_tokens, r.output_tokens
+               k.last_used_at, r.runtime, r.model, r.steps, r.input_tokens, r.output_tokens, r.cached_tokens, r.cost_usd
         from agent_runs r left join item_view v on v.id = r.item_id left join api_keys k on k.id = r.key_id
         where r.agent_id = ${agent.id} order by r.created_at desc limit 20`,
       sql`

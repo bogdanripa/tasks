@@ -510,3 +510,11 @@ h1 { font-weight: 800; }
 .agent-failure { color: var(--text); }
 .pill.failing { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); font-weight: 600; }
 .failure-error { color: var(--danger); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; word-break: break-word; }
+
+/* Model prices table (Settings → AI providers) and per-call usage lines in run transcripts */
+.prices table { border-collapse: collapse; margin: 6px 0; }
+.prices th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 6px 2px 0; }
+.prices td { padding: 2px 6px 2px 0; }
+.prices input { width: 110px; }
+.prices td:first-child input { width: 200px; }
+.step.usage { padding-top: 0; padding-bottom: 0; }

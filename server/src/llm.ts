@@ -19,7 +19,11 @@ export const PROVIDER_LABELS: Record<ProviderKind, string> = {
   'openai-compatible': 'OpenAI-compatible',
 };
 
-type ProviderRow = { id: string; orgId: string; provider: ProviderKind; label: string; apiKeyEnc: string; baseUrl: string | null };
+type ProviderRow = {
+  id: string; orgId: string; provider: ProviderKind; label: string; apiKeyEnc: string; baseUrl: string | null;
+  /** $ per 1M tokens, by model. */
+  prices?: Record<string, { input: number; cachedInput?: number; output: number }> | null;
+};
 
 /** A language model for one of an org's providers. */
 export function languageModel(p: ProviderRow, model: string): LanguageModel {
@@ -97,8 +101,10 @@ export async function providerFor(orgId: string, id: string) {
 export async function listProviders(actor: Actor, slug: string) {
   const org = await resolveOrg(actor, slug);
   return sql`
-    select p.id, p.provider, p.label, p.base_url, p.created_at,
-           (select count(*)::int from accounts a where a.runtime_provider_id = p.id and a.deactivated_at is null) as agents
+    select p.id, p.provider, p.label, p.base_url, p.created_at, p.prices,
+           (select count(*)::int from accounts a where a.runtime_provider_id = p.id and a.deactivated_at is null) as agents,
+           (select coalesce(array_agg(distinct a.runtime_model), '{}') from accounts a
+            where a.runtime_provider_id = p.id and a.deactivated_at is null and a.runtime_model is not null) as models_in_use
     from ai_providers p where p.org_id = ${org.id} order by p.created_at`;
 }
 
@@ -119,6 +125,17 @@ export async function providerModels(actor: Actor, slug: string, id: string) {
   const p = await providerFor(org.id, id);
   if (!p) throw notFound('Provider');
   return listModels({ provider: p.provider, apiKey: decrypt(p.apiKeyEnc), baseUrl: p.baseUrl });
+}
+
+/** Admins set what each model costs ($ per 1M tokens); runs on it are then priced. Replaces the whole list. */
+export async function setProviderPrices(
+  actor: Actor, slug: string, id: string, prices: Record<string, { input: number; cachedInput?: number; output: number }>,
+) {
+  const org = await resolveOrg(actor, slug, true);
+  const [row] = await sql`
+    update ai_providers set prices = ${sql.json(prices)} where id = ${id} and org_id = ${org.id} returning id, prices`;
+  if (!row) throw notFound('Provider');
+  return row;
 }
 
 export async function deleteProvider(actor: Actor, slug: string, id: string) {

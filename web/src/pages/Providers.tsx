@@ -58,6 +58,7 @@ export function ProvidersSection({ org }: { org: string }) {
             >
               Remove
             </button>
+            <Prices org={org} provider={p} onSaved={reload} />
             {models[p.id] && (
               <div className="small" style={{ flexBasis: '100%' }}>
                 {typeof models[p.id] === 'string' ? (
@@ -121,5 +122,81 @@ export function ProvidersSection({ org }: { org: string }) {
         </div>
       </form>
     </div>
+  );
+}
+
+type PriceRow = { model: string; input: string; cachedInput: string; output: string };
+
+/** What each model costs ($ per 1M tokens), so in-house runs can log their cost. Admins edit it. */
+function Prices({ org, provider, onSaved }: { org: string; provider: any; onSaved: () => void }) {
+  const fromServer = (): PriceRow[] => {
+    const prices: Record<string, { input: number; cachedInput?: number; output: number }> = provider.prices ?? {};
+    const models: string[] = [...new Set([...(provider.modelsInUse ?? []), ...Object.keys(prices)])];
+    return models.map((model) => ({
+      model,
+      input: prices[model]?.input?.toString() ?? '',
+      cachedInput: prices[model]?.cachedInput?.toString() ?? '',
+      output: prices[model]?.output?.toString() ?? '',
+    }));
+  };
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<PriceRow[]>(fromServer);
+  const [error, setError] = useState<string | null>(null);
+  const priced = Object.keys(provider.prices ?? {}).length;
+  const set = (i: number, k: keyof PriceRow, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+
+  if (!open) {
+    return (
+      <button className="ghost small" onClick={() => { setRows(fromServer()); setOpen(true); }}>
+        Prices{priced ? ` (${priced})` : ''}
+      </button>
+    );
+  }
+  return (
+    <form
+      className="prices small"
+      style={{ flexBasis: '100%' }}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const prices: Record<string, { input: number; cachedInput?: number; output: number }> = {};
+        for (const r of rows) {
+          if (!r.model.trim() || r.input === '' || r.output === '') continue;
+          prices[r.model.trim()] = {
+            input: Number(r.input),
+            output: Number(r.output),
+            ...(r.cachedInput !== '' ? { cachedInput: Number(r.cachedInput) } : {}),
+          };
+        }
+        try {
+          await api('PUT', `/api/orgs/${org}/ai-providers/${provider.id}/prices`, { prices });
+          setError(null);
+          setOpen(false);
+          onSaved();
+        } catch (err) {
+          setError((err as Error).message);
+        }
+      }}
+    >
+      <p className="muted">$ per 1M tokens, from the provider’s pricing page. Runs on a model with a price log what each call cost; leave a model empty to count tokens only.</p>
+      <table>
+        <thead><tr><th>Model</th><th>Input</th><th>Cached input</th><th>Output</th></tr></thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <td><input value={r.model} placeholder="model name" onChange={(e) => set(i, 'model', e.target.value)} /></td>
+              <td><input type="number" step="any" min="0" value={r.input} onChange={(e) => set(i, 'input', e.target.value)} /></td>
+              <td><input type="number" step="any" min="0" value={r.cachedInput} placeholder="= input" onChange={(e) => set(i, 'cachedInput', e.target.value)} /></td>
+              <td><input type="number" step="any" min="0" value={r.output} onChange={(e) => set(i, 'output', e.target.value)} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ErrorNote error={error} />
+      <div className="actions">
+        <button type="button" className="ghost small" onClick={() => setRows([...rows, { model: '', input: '', cachedInput: '', output: '' }])}>+ Model</button>
+        <button className="primary small">Save prices</button>
+        <button type="button" className="ghost small" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </form>
   );
 }
