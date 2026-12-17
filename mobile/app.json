@@ -17,14 +17,20 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       "expo-image",
       "expo-notifications",
       [
         "expo-image-picker",
         {
           "photosPermission": "Mustered attaches the photos you pick to comments and descriptions.",
-          "cameraPermission": "Mustered attaches the photos you take to comments and descriptions."
+          "cameraPermission": "Mustered attaches the photos you take to comments and descriptions.",
+          "microphonePermission": false
         }
       ],
       [
@@ -38,7 +44,8 @@
             "image": "./assets/images/splash-icon.png"
           }
         }
-      ]
+      ],
+      "expo-font"
     ],
     "web": {
       "output": "single",
