@@ -30,7 +30,8 @@ export default function RunPage() {
         {run.itemTitle && <>“{run.itemTitle}” · </>}
         {run.model} · started <Time iso={run.createdAt} /> ·{' '}
         {running ? <span className="working">running</span> : run.error ? <span className="error-text">{run.error}</span> : 'finished'} · {run.steps} steps ·{' '}
-        {run.inputTokens.toLocaleString()} in / {run.outputTokens.toLocaleString()} out tokens
+        {run.inputTokens.toLocaleString()} in{run.cachedTokens ? <> ({run.cachedTokens.toLocaleString()} cached)</> : null} / {run.outputTokens.toLocaleString()} out tokens ·{' '}
+        {run.costUsd != null ? <b>{formatUsd(Number(run.costUsd))}</b> : <span title="Set this model's price in Settings → AI providers">cost unknown</span>}
       </p>
 
       <ol className="transcript">
@@ -67,10 +68,24 @@ export default function RunPage() {
               </li>
             );
           }
+          if (s.kind === 'usage') {
+            const u = s.content;
+            return (
+              <li key={s.id} className="step usage small muted">
+                model call: {u.input.toLocaleString()} in{u.cached ? ` (${u.cached.toLocaleString()} cached)` : ''} · {u.output.toLocaleString()} out
+                {u.cost != null && <> · {formatUsd(u.cost)}</>}
+              </li>
+            );
+          }
           return <li key={s.id} className={`step ${s.kind}`}>{s.content.text}</li>;
         })}
         {running && <li className="step note"><span className="working">working…</span></li>}
       </ol>
     </div>
   );
+}
+
+/** Small amounts need more decimals: $0.0012, $0.42, $12.30. */
+export function formatUsd(n: number) {
+  return `$${n < 0.01 ? n.toFixed(4) : n < 1 ? n.toFixed(3) : n.toFixed(2)}`;
 }

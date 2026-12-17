@@ -1046,6 +1046,23 @@ await db`insert into agent_runs (agent_id, item_id, reasons, status, created_at)
 assert.equal((await runFor(handed.ref)).error, null, 'the hand-off starts while its maker is on its next run');
 await db`update agent_runs set finished_at = now() where agent_id = ${hooked.agent.id} and finished_at is null`;
 console.log('✓ an agent working back to back doesn’t hold its hand-offs');
+// Usage and cost: every model call is logged with its tokens; with a price set, the run knows what it cost.
+await api('PUT', `/api/orgs/${org}/ai-providers/${prov.id}/prices`, { prices: { 'fake-idle': { input: 2, output: 10 } } });
+assert.deepEqual((await api('GET', `/api/orgs/${org}/ai-providers`)).find((p: any) => p.id === prov.id).prices['fake-idle'], { input: 2, output: 10 });
+const priced = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Priced run', status: 'Todo', assignee: house.agent.id });
+const pricedRun = await runFor(priced.ref);
+const pricedDetail = await api('GET', `/api/runs/${pricedRun.id}`);
+const calls = pricedDetail.steps.filter((s: any) => s.kind === 'usage');
+assert.equal(calls.length, pricedDetail.run.steps, 'one usage line per model call');
+assert.deepEqual([calls[0].content.input, calls[0].content.output, calls[0].content.cost], [50, 5, 0.00015], '50 in × $2/M + 5 out × $10/M');
+assert.equal(Number(pricedDetail.run.costUsd), 0.00015 * calls.length);
+assert.equal(Number(pricedRun.costUsd), 0.00015 * calls.length, 'the agent’s activity shows the cost too');
+await api('PUT', `/api/orgs/${org}/ai-providers/${prov.id}/prices`, { prices: {} });
+const unpriced = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Unpriced run', status: 'Todo', assignee: house.agent.id });
+const unpricedRun = await runFor(unpriced.ref);
+assert.equal(unpricedRun.costUsd, null, 'no price: tokens only, no guessed cost');
+assert.ok(unpricedRun.inputTokens > 0);
+console.log('✓ usage: each model call logged with tokens; priced models give each call and run a cost');
 // An agent's comment on another agent's item is a note: in their inbox, but no run.
 const noted = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Someone else’s item', status: 'Todo', assignee: rAgent.agent.id });
 await api('POST', `/api/comments/${noted.ref}`, { body: 'FYI: found the cause' }, house.key.key);
