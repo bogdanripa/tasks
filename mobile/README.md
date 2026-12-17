@@ -1,0 +1,68 @@
+# Mustered for iOS
+
+The Mustered app for iPhone and iPad: an [Expo](https://expo.dev) (React Native) app that talks to the same REST API as the web app.
+
+## What it does
+
+- **Inbox:** notifications with the unread count on the tab. Filter by *Everything*, *Needs me* or *Unread*, and mark them read.
+- **My work:** open items across your projects. Filter by assignee: me, agents, people, unassigned, anyone, or one member.
+- **Projects → board:** columns you swipe through, with a chip per column and its count. The board opens on the first column with open work. You can filter by type and assignee.
+  - **Long-press a card** to move it to another column, or to the top or bottom of its own.
+  - **Add an issue** at the bottom of any column.
+  - **List view** and **Timeline** are in the ••• menu.
+- **Item:** edit the title (tap it) and the description (Markdown). Set status, assignee and skill.
+  - **Tasks:** listed in work order, and you can add new ones.
+  - **Dependencies:** raise a triggered issue in any project, link an existing item, or remove a `blocks`/`relates` link.
+  - **Comments:** add them, with photos from the camera or library.
+  - Also on this screen: history, *Start now*, the live run on the web, and delete.
+- **Search** across every project.
+- Boards refresh every 10 s, items every 15 s and the inbox every 30 s, as long as the screen is open.
+- Light and dark mode use the web app's palette.
+
+Settings for organizations, projects, agents, connectors and schedules stay on the web. The *You* tab links there.
+
+## Sign-in
+
+The app uses the server's OAuth for MCP clients (`server/src/oauth.ts`), so it needs no extra auth code on the server:
+
+1. **Register:** the app registers once per server, as *Mustered for iOS*, with the redirect `mustered://oauth`. Expo Go uses `exp://…/--/oauth` instead.
+2. **Sign in:** the system sign-in sheet opens `/oauth/authorize`. You sign in with Google and approve the app.
+3. **Token:** the app swaps the code for a token with PKCE and keeps it in the iOS Keychain.
+
+The token is a personal API key named **"Mustered for iOS (connected app)"**. Revoke it in **Settings → Personal API keys** on the web, and the app signs out. To use your own deployment, tap **"Use another server"** on the sign-in screen.
+
+## Run it on your phone
+
+```bash
+cd mobile
+npm install
+npx expo start          # scan the QR code with the Camera app; it opens in Expo Go
+```
+
+The app only uses modules that ship in Expo Go, so you don't need Xcode to try it. To sign in against a local server, run the API (see the root README) and enter its LAN address, e.g. `http://192.168.1.20:3000`, as the server. For that to work, `PUBLIC_URL` must be an address your phone can reach.
+
+## Build for the App Store
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest build --platform ios --profile production
+npx eas-cli@latest submit --platform ios
+```
+
+The bundle id is `dev.mustered.app` (`app.json`). Change it if you publish under another Apple team. For TestFlight or ad-hoc installs, use `--profile preview`.
+
+## Code
+
+```
+src/app/            screens (Expo Router: every file is a route)
+  (tabs)/           Inbox, My work, Projects, You, Search (native tab bar)
+  board/[org]/[key] board and timeline
+  item/[org]/[ref]  an issue or task
+  new-item, link-item  modals
+src/lib/            API client, session and OAuth sign-in, polling hook, formatting
+src/components/     Markdown renderer, option sheet, cards and rows
+```
+
+Before you commit, run `npm run typecheck` and `npm run lint`. `npm run icons` redraws `assets/images/icon.png` and `splash-icon.png` from the logo.
+
+`npx expo export --platform web` renders the screens in a browser. That's handy for screenshots, but the token then lives in `localStorage`; the web app at `/app/` is the real web client.

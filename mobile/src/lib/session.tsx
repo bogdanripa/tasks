@@ -1,0 +1,106 @@
+import { storage } from './storage';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import { configureApi, api, ApiError } from './api';
+import { signInWithBrowser } from './auth';
+import type { Me } from './types';
+
+export const DEFAULT_SERVER = 'https://mustered.dev';
+const TOKEN = 'mustered.token';
+const SERVER = 'mustered.server';
+
+type Session = {
+  ready: boolean;
+  server: string;
+  me: Me | null;
+  signedIn: boolean;
+  signIn: (server: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshMe: () => Promise<void>;
+};
+
+const Ctx = createContext<Session | null>(null);
+
+export const normalizeServer = (s: string) => {
+  const t = s.trim().replace(/\/+$/, '');
+  return /^https?:\/\//.test(t) ? t : `https://${t}`;
+};
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [server, setServer] = useState(DEFAULT_SERVER);
+  const [token, setToken] = useState<string | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const tokenRef = useRef<string | null>(null);
+
+  const signOut = useCallback(async () => {
+    tokenRef.current = null;
+    setToken(null);
+    setMe(null);
+    await storage.remove(TOKEN);
+  }, []);
+
+  const refreshMe = useCallback(async () => {
+    if (!tokenRef.current) return;
+    try {
+      setMe(await api<Me>('GET', '/api/me'));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) await signOut();
+    }
+  }, [signOut]);
+
+  // Load what's stored, then who we are.
+  useEffect(() => {
+    (async () => {
+      const [t, s] = await Promise.all([storage.get(TOKEN), storage.get(SERVER)]);
+      const srv = s ?? DEFAULT_SERVER;
+      setServer(srv);
+      configureApi(srv, () => tokenRef.current, () => void signOut());
+      if (t) {
+        tokenRef.current = t;
+        setToken(t);
+        try {
+          setMe(await api<Me>('GET', '/api/me'));
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) await signOut();
+          // Offline: stay signed in; screens show their own errors and retry.
+        }
+      }
+      setReady(true);
+    })();
+  }, [signOut]);
+
+  // The unread badge: refresh when the app comes back and every minute while it's open.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refreshMe());
+    const t = setInterval(() => AppState.currentState === 'active' && refreshMe(), 60_000);
+    return () => {
+      sub.remove();
+      clearInterval(t);
+    };
+  }, [refreshMe]);
+
+  const signIn = useCallback(async (raw: string) => {
+    const srv = normalizeServer(raw);
+    const t = await signInWithBrowser(srv);
+    await storage.set(SERVER, srv);
+    await storage.set(TOKEN, t);
+    setServer(srv);
+    tokenRef.current = t;
+    configureApi(srv, () => tokenRef.current, () => void signOut());
+    setMe(await api<Me>('GET', '/api/me'));
+    setToken(t);
+  }, [signOut]);
+
+  const value = useMemo<Session>(
+    () => ({ ready, server, me, signedIn: !!token, signIn, signOut, refreshMe }),
+    [ready, server, me, token, signIn, signOut, refreshMe],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useSession() {
+  const s = useContext(Ctx);
+  if (!s) throw new Error('useSession outside SessionProvider');
+  return s;
+}

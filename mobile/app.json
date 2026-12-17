@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Mustered",
+    "slug": "mustered",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "mustered",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#fcf8ee",
+    "ios": {
+      "bundleIdentifier": "dev.mustered.app",
+      "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Mustered attaches the photos you pick to comments and descriptions.",
+          "cameraPermission": "Mustered attaches the photos you take to comments and descriptions."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#fcf8ee",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96,
+          "dark": {
+            "backgroundColor": "#14110a",
+            "image": "./assets/images/splash-icon.png"
+          }
+        }
+      ]
+    ],
+    "web": {
+      "output": "single",
+      "bundler": "metro"
+    }
+  }
+}
