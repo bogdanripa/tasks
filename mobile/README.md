@@ -29,7 +29,7 @@ The app uses the server's OAuth for MCP clients (`server/src/oauth.ts`), so it n
 2. **Sign in:** the system sign-in sheet opens `/oauth/authorize`. You sign in with Google and approve the app.
 3. **Token:** the app swaps the code for a token with PKCE and keeps it in the iOS Keychain.
 
-The token is a personal API key named **"Mustered for iOS (connected app)"**. Revoke it in **Settings → Personal API keys** on the web, and the app signs out. To use your own deployment, tap **"Use another server"** on the sign-in screen.
+The token is a personal API key named **"Mustered for iOS (connected app)"**. Revoke it in **Settings → Personal API keys** on the web, and the app signs out. Sign-in always starts on **mustered.dev**. To use your own deployment, tap **"Use another server"** on the sign-in screen and enter its address.
 
 ## Run it on your phone
 

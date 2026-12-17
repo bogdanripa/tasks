@@ -8,10 +8,12 @@ import { DEFAULT_SERVER, useSession } from '@/lib/session';
 import { useColors } from '@/lib/theme';
 
 export default function SignIn() {
-  const { signIn, server: saved } = useSession();
+  const { signIn } = useSession();
   const c = useColors();
-  const [server, setServer] = useState(saved);
-  const [custom, setCustom] = useState(saved !== DEFAULT_SERVER);
+  // Always mustered.dev unless the person chooses another server here, even if they used one before.
+  const [server, setServer] = useState('');
+  const [custom, setCustom] = useState(false);
+  const target = custom && server.trim() ? server : DEFAULT_SERVER;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,7 +21,7 @@ export default function SignIn() {
     setBusy(true);
     setError(null);
     try {
-      await signIn(custom ? server : DEFAULT_SERVER);
+      await signIn(target);
     } catch (e) {
       if (!(e instanceof SignInCancelled)) setError((e as Error).message);
     } finally {
@@ -41,6 +43,7 @@ export default function SignIn() {
         <View style={{ gap: 12, alignSelf: 'stretch' }}>
           {custom && (
             <TextInput
+              autoFocus
               value={server}
               onChangeText={setServer}
               placeholder="https://mustered.example.com"
@@ -51,9 +54,12 @@ export default function SignIn() {
               style={[styles.input, { backgroundColor: c.surface, borderColor: c.border, color: c.text }]}
             />
           )}
-          <Button title="Sign in with Google" kind="primary" onPress={go} busy={busy} />
+          <Button title="Sign in with Google" kind="primary" onPress={go} busy={busy} disabled={custom && !server.trim()} />
+          <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>
+            {custom && !server.trim() ? 'Enter your server’s address' : `Signing in to ${target.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')}`}
+          </Text>
           <ErrorNote error={error} />
-          <Pressable onPress={() => setCustom(!custom)} hitSlop={10} style={{ alignSelf: 'center' }}>
+          <Pressable onPress={() => { setCustom(!custom); setServer(''); }} hitSlop={10} style={{ alignSelf: 'center' }}>
             <Text style={{ color: c.accent, fontSize: 14 }}>{custom ? `Use ${DEFAULT_SERVER.replace('https://', '')}` : 'Use another server'}</Text>
           </Pressable>
           <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', lineHeight: 17 }}>
