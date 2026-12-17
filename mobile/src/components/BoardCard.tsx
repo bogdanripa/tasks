@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { itemHref } from '@/lib/api';
-import { shortRef } from '@/lib/format';
+import { itemLabel, shortRef } from '@/lib/format';
 import { radius, useColors } from '@/lib/theme';
 import type { Item } from '@/lib/types';
 import { Avatar, Pill, TypeDot } from './ui';
@@ -15,6 +15,7 @@ export function startsLabel(at: string) {
 
 export function BoardCard({ item, onLongPress }: { item: Item; onLongPress: () => void }) {
   const c = useColors();
+  const pills = !!item.tasksTotal || !!item.linkCount || item.working || (item.startsAt && !item.done) || (item.skill && !item.assigneeName && !item.done) || (!!item.blockedBy?.length && !item.done);
   return (
     <Pressable
       onPress={() => router.push(itemHref(item.ref))}
@@ -23,7 +24,11 @@ export function BoardCard({ item, onLongPress }: { item: Item; onLongPress: () =
         onLongPress();
       }}
       delayLongPress={300}
-      accessibilityHint="Long press to move"
+      accessibilityRole="button"
+      accessibilityLabel={itemLabel(item)}
+      accessibilityHint="Opens the item. Long press to move it."
+      accessibilityActions={[{ name: 'activate' }, { name: 'longpress', label: 'Move' }]}
+      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'longpress' ? onLongPress() : router.push(itemHref(item.ref)))}
       style={({ pressed }) => [
         styles.card,
         { backgroundColor: c.surface, borderColor: c.border, opacity: item.done ? 0.7 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
@@ -33,19 +38,23 @@ export function BoardCard({ item, onLongPress }: { item: Item; onLongPress: () =
         <TypeDot type={item.type} />
         <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{shortRef(item.ref)}</Text>
         {item.parentRef && <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>↳ {shortRef(item.parentRef)}</Text>}
+        <View style={{ flex: 1 }} />
+        {item.assigneeName && (
+          <>
+            <Text style={{ color: c.muted, fontSize: 12, flexShrink: 1 }} numberOfLines={1}>{item.assigneeName}</Text>
+            <Avatar name={item.assigneeName} kind={item.assigneeKind} size={22} />
+          </>
+        )}
       </View>
       <Text style={{ color: c.text, fontSize: 15, lineHeight: 20 }} numberOfLines={4}>{item.title}</Text>
-      <View style={styles.meta}>
-        {!!item.tasksTotal && <Pill tone={item.tasksDone === item.tasksTotal ? 'ok' : undefined}>☑ {item.tasksDone}/{item.tasksTotal}</Pill>}
-        {!!item.linkCount && <Pill>⇄ {item.linkCount}</Pill>}
+      {pills && <View style={styles.meta}>
+        {!!item.tasksTotal && <Pill tone={item.tasksDone === item.tasksTotal ? 'ok' : undefined}>{item.tasksDone}/{item.tasksTotal} tasks</Pill>}
+        {!!item.linkCount && <Pill>{item.linkCount} {item.linkCount === 1 ? 'link' : 'links'}</Pill>}
         {item.working && <Pill tone="agent">● working</Pill>}
         {!item.working && item.startsAt && !item.blockedBy?.length && !item.done && <Pill tone="agent">{startsLabel(item.startsAt)}</Pill>}
         {item.skill && !item.assigneeName && !item.done && <Pill tone="warn">needs {item.skill}</Pill>}
-        {!item.working && !!item.blockedBy?.length && !item.done && <Pill>⏸ blocked</Pill>}
-        <View style={{ flex: 1 }} />
-        <Avatar name={item.assigneeName} kind={item.assigneeKind} size={22} />
-        {item.assigneeName && <Text style={{ color: c.muted, fontSize: 12, maxWidth: 90 }} numberOfLines={1}>{item.assigneeName}</Text>}
-      </View>
+        {!item.working && !!item.blockedBy?.length && !item.done && <Pill tone="danger">blocked</Pill>}
+      </View>}
     </Pressable>
   );
 }

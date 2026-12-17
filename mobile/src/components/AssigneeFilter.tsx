@@ -7,7 +7,7 @@ import type { useOptionSheet } from './OptionSheet';
 /** Who work is assigned to: me, all agents, all people, nobody, everyone, or one member (by id). */
 export type Assignee = 'all' | 'me' | 'agents' | 'humans' | 'unassigned' | string;
 
-const FIXED: Record<string, string> = { all: 'Anyone', me: 'Me', agents: 'Agents', humans: 'People', unassigned: 'Unassigned' };
+const FIXED: Record<string, string> = { all: 'Anyone', me: 'Me', unassigned: 'Unassigned', agents: 'All agents', humans: 'All people' };
 
 export function matchAssignee(i: { assigneeId: string | null; assigneeKind: string | null }, f: Assignee, meId: string) {
   switch (f) {
@@ -39,7 +39,10 @@ export function AssigneeChip({ value, onChange, members, sheet, prefix = 'Assign
         });
         if (v) onChange(v);
       }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: active ? c.accentSoft : c.surface2 }}
+      accessibilityRole="button"
+      accessibilityLabel={`${prefix} ${assigneeLabel(value, members)}`}
+      hitSlop={{ top: 6, bottom: 6 }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, minHeight: 34, borderRadius: 999, backgroundColor: active ? c.accentSoft : c.surface2 }}
     >
       <Text style={{ color: c.muted, fontSize: 13 }}>{prefix}</Text>
       <Text style={{ color: active ? c.accent : c.text, fontSize: 13, fontWeight: '600' }}>{assigneeLabel(value, members)}</Text>

@@ -1145,6 +1145,48 @@ await api('PUT', '/api/me/alerts/telegram', { telegram: null });
 tg.close();
 console.log('✓ alerts: Telegram test message, watchdog escalations and agents’ questions');
 
+// ---- Push: the iOS app's devices get what's in the inbox (or only what needs the person) ----
+const pushes: any[] = [];
+const expo = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    const msgs = JSON.parse(body);
+    pushes.push(...msgs);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ data: msgs.map((m: any) => (/Gone/.test(m.to) ? { status: 'error', details: { error: 'DeviceNotRegistered' } } : { status: 'ok', id: 'x' })) }));
+  });
+});
+await new Promise<void>((r) => expo.listen(4565, r));
+await assert.rejects(api('POST', '/api/me/push-devices', { token: 'not-a-push-token' }), /Expo push token/);
+await assert.rejects(api('POST', '/api/me/push-devices', { token: 'ExponentPushToken[agentsNever1]' }, house.key.key), /Only people/);
+await api('POST', '/api/me/push-devices', { token: 'ExponentPushToken[phoneOne1234]', name: 'iPhone' });
+await api('POST', '/api/me/push-devices', { token: 'ExponentPushToken[phoneGone1234]' });
+const waitPush = async (pred: (m: any) => boolean) => {
+  for (let i = 0; i < 80 && !pushes.some(pred); i++) await new Promise((r) => setTimeout(r, 100));
+  return pushes.find(pred);
+};
+const pushed = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'task', parent: askerItem.ref, title: 'Push me', assignee: meNow.id }, house.key.key);
+const p1 = await waitPush((m) => m.data?.ref === pushed.ref && m.to.includes('phoneOne'));
+assert.ok(p1, 'an agent handing you work buzzes your phone');
+assert.match(p1.title, /Push me/);
+assert.match(p1.body, /assigned you/);
+assert.equal(p1.priority, 'high');
+assert.ok(p1.badge >= 1, 'with the unread count as the badge');
+for (let i = 0; i < 40 && (await api('GET', '/api/me/push-devices')).length > 1; i++) await new Promise((r) => setTimeout(r, 100));
+assert.equal((await api('GET', '/api/me/push-devices')).length, 1, 'a device Expo says is gone is dropped');
+await api('PATCH', '/api/me/push-devices', { token: 'ExponentPushToken[phoneOne1234]', scope: 'needs_me' });
+await api('POST', `/api/comments/${pushed.ref}`, { body: 'a **note**' }, house.key.key);
+await new Promise((r) => setTimeout(r, 1500));
+assert.ok(!pushes.some((m) => m.data?.reason === 'commented' && m.data?.ref === pushed.ref), '"only what needs me" skips comments');
+await api('PATCH', '/api/me/push-devices', { token: 'ExponentPushToken[phoneOne1234]', scope: 'all' });
+await api('POST', `/api/comments/${pushed.ref}`, { body: 'another **note**' }, house.key.key);
+assert.match((await waitPush((m) => m.data?.reason === 'commented' && m.data?.ref === pushed.ref)).body, /: another note$/, 'comments arrive as plain text');
+await api('DELETE', '/api/me/push-devices', { token: 'ExponentPushToken[phoneOne1234]' });
+assert.equal((await api('GET', '/api/me/push-devices')).length, 0);
+expo.close();
+console.log('✓ push: devices register, agents’ hand-offs and comments reach the phone, scopes and dead devices handled');
+
 // Switching to a routine turns the in-house runtime off.
 await api('PATCH', `/api/agents/${house.agent.id}`, { routineUrl: `http://localhost:4556/v1/claude_code/routines/trig_${run}/fire`, routineToken: 'sk-ant-oat01-test-token' });
 assert.equal((await api('GET', `/api/agents/${house.agent.id}`)).agent.runtime, null);

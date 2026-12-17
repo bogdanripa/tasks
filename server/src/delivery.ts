@@ -7,6 +7,7 @@ import { inbox } from './domain.js';
 import { processRoutineQueue, sweepStaleRuns, type Pending } from './routine.js';
 import { recoverInterruptedRuns } from './runtime.js';
 import { sendAlert } from './alerts.js';
+import { pushDue, nextPushAt } from './push.js';
 
 const QUEUE_LOCK = 72_451_001; // pg advisory lock id for the delivery queue
 
@@ -121,9 +122,11 @@ export function startDeliveryWorker() {
   let wake: NodeJS.Timeout | undefined;
   // Sleep until the next deferred delivery is due (debounce, queue re-check, backoff) rather than polling for it.
   const scheduleWake = async () => {
-    const [{ next }] = await sql`select min(next_attempt_at) as next from notifications where delivery_status = 'pending'`;
+    const [{ next: queued }] = await sql`select min(next_attempt_at) as next from notifications where delivery_status = 'pending'`;
+    const times = [queued ? new Date(queued).getTime() : Infinity, (await nextPushAt())?.getTime() ?? Infinity];
+    const next = Math.min(...times);
     clearTimeout(wake);
-    if (next) wake = setTimeout(tick, Math.min(Math.max(new Date(next).getTime() - Date.now(), 0) + 50, 60_000));
+    if (next !== Infinity) wake = setTimeout(tick, Math.min(Math.max(next - Date.now(), 0) + 50, 60_000));
   };
   const tick = async () => {
     if (running) {
@@ -147,6 +150,7 @@ export function startDeliveryWorker() {
         do {
           again = false;
           while ((await deliverDue()) === BATCH);
+          while ((await pushDue()) === 200);
         } while (again);
       } finally {
         await lock`select pg_advisory_unlock(${QUEUE_LOCK})`;

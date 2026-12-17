@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { configureApi, api, ApiError } from './api';
 import { signInWithBrowser } from './auth';
+import { disablePush, refreshPush, setBadge } from './push';
 import type { Me } from './types';
 
 export const DEFAULT_SERVER = 'https://mustered.dev';
@@ -34,6 +35,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const tokenRef = useRef<string | null>(null);
 
   const signOut = useCallback(async () => {
+    if (tokenRef.current) await disablePush(); // while the token still works, so this phone stops getting pushes
     tokenRef.current = null;
     setToken(null);
     setMe(null);
@@ -69,6 +71,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setReady(true);
     })();
   }, [signOut]);
+
+  // The app icon's badge follows the unread count; on launch, re-register for pushes if they're on.
+  useEffect(() => {
+    if (me) setBadge(me.unread);
+  }, [me]);
+  const signedIn = !!token;
+  useEffect(() => {
+    if (signedIn) refreshPush().catch(() => {});
+  }, [signedIn]);
 
   // The unread badge: refresh when the app comes back and every minute while it's open.
   useEffect(() => {

@@ -4,7 +4,8 @@ The Mustered app for iPhone and iPad: an [Expo](https://expo.dev) (React Native)
 
 ## What it does
 
-- **Inbox:** notifications with the unread count on the tab. Filter by *Everything*, *Needs me* or *Unread*, and mark them read.
+- **Inbox:** notifications with the unread count on the tab and the app icon. Filter by *Everything*, *Needs me* or *Unread*, and mark them read.
+- **Push notifications:** turn them on from the Inbox prompt or **You → Notifications**. Choose *Everything* or *Only what needs me* (hand-offs from agents, reviews, stalled work). Tapping one opens the item and marks it read.
 - **My work:** open items across your projects. Filter by assignee: me, agents, people, unassigned, anyone, or one member.
 - **Projects → board:** columns you swipe through, with a chip per column and its count. The board opens on the first column with open work. You can filter by type and assignee.
   - **Long-press a card** to move it to another column, or to the top or bottom of its own.
@@ -12,7 +13,8 @@ The Mustered app for iPhone and iPad: an [Expo](https://expo.dev) (React Native)
   - **List view** and **Timeline** are in the ••• menu.
 - **Item:** edit the title (tap it) and the description (Markdown). Set status, assignee and skill.
   - **Tasks:** listed in work order, and you can add new ones.
-  - **Dependencies:** raise a triggered issue in any project, link an existing item, or remove a `blocks`/`relates` link.
+  - **Tasks:** tick the box to move a task to the last column (untick to reopen it).
+  - **Links:** raise a triggered issue in any project, or link an existing item (relates to, blocks, is blocked by, triggered). Remove `blocks`/`relates` links.
   - **Comments:** add them, with photos from the camera or library.
   - Also on this screen: history, *Start now*, the live run on the web, and delete.
 - **Search** across every project.
@@ -30,6 +32,22 @@ The app uses the server's OAuth for MCP clients (`server/src/oauth.ts`), so it n
 3. **Token:** the app swaps the code for a token with PKCE and keeps it in the iOS Keychain.
 
 The token is a personal API key named **"Mustered for iOS (connected app)"**. Revoke it in **Settings → Personal API keys** on the web, and the app signs out. Sign-in always starts on **mustered.dev**. To use your own deployment, tap **"Use another server"** on the sign-in screen and enter its address.
+
+## Push notifications
+
+When something lands in your inbox, the server sends a push through [Expo's push service](https://docs.expo.dev/push-notifications/overview/), which forwards it to Apple (APNs). Pushes go out after the same quiet period as the server's other deliveries (`AGENT_QUIET_SECONDS`), so a burst of edits becomes one push. An agent's hand-off goes out at once.
+
+- **App:** `src/lib/push.ts` gets this phone's Expo push token and registers it with `POST /api/me/push-devices`. Sign-out removes it.
+- **Server:** `server/src/push.ts`. The delivery worker sends what's due and drops devices Apple says are gone. Set `EXPO_ACCESS_TOKEN` if you turn on *enhanced push security* in your Expo account.
+
+Push needs an EAS project and a real build. Expo Go and the simulator can't receive them:
+
+```bash
+npx eas-cli@latest init      # adds extra.eas.projectId to app.json
+npx eas-cli@latest build --platform ios --profile preview
+```
+
+EAS creates the APNs key for the bundle id the first time you build. Until `eas init` has run, the switch in **You → Notifications** explains why it's off.
 
 ## Run it on your phone
 

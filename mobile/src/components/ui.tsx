@@ -65,9 +65,9 @@ export function KindBadge({ kind }: { kind: Kind }) {
   );
 }
 
-export function Pill({ children, tone }: { children: ReactNode; tone?: 'ok' | 'agent' | 'warn' | 'muted' }) {
+export function Pill({ children, tone }: { children: ReactNode; tone?: 'ok' | 'agent' | 'warn' | 'muted' | 'danger' }) {
   const c = useColors();
-  const fg = tone === 'ok' ? c.ok : tone === 'agent' ? c.agent : tone === 'warn' ? c.accent : c.muted;
+  const fg = tone === 'ok' ? c.ok : tone === 'agent' ? c.agent : tone === 'warn' ? c.accent : tone === 'danger' ? c.danger : c.muted;
   const bg = tone === 'agent' ? c.agentSoft : tone === 'warn' ? c.accentSoft : c.surface2;
   return (
     <View style={{ backgroundColor: bg, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
@@ -80,18 +80,22 @@ export function Button({ title, onPress, kind = 'default', small, disabled, busy
   title: string; onPress: () => void; kind?: 'primary' | 'default' | 'ghost' | 'danger'; small?: boolean; disabled?: boolean; busy?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const c = useColors();
-  const bg = kind === 'primary' ? c.brand : kind === 'default' ? c.surface : 'transparent';
-  const fg = kind === 'primary' ? c.brandInk : kind === 'danger' ? c.danger : kind === 'ghost' ? c.accent : c.text;
+  // Disabled gets its own colours: a faded brand button still reads as enabled in dark mode.
+  const off = disabled && kind !== 'ghost' && kind !== 'danger';
+  const bg = off ? c.surface2 : kind === 'primary' ? c.brand : kind === 'default' ? c.surface : 'transparent';
+  const fg = off ? c.muted : kind === 'primary' ? c.brandInk : kind === 'danger' ? c.danger : kind === 'ghost' ? c.accent : c.text;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
+      hitSlop={small ? 6 : undefined}
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => [
         {
           backgroundColor: bg, borderRadius: radius, borderWidth: kind === 'default' ? StyleSheet.hairlineWidth : 0, borderColor: c.border,
-          paddingHorizontal: small ? 12 : 18, paddingVertical: small ? 7 : 12, alignItems: 'center', justifyContent: 'center',
-          opacity: disabled ? 0.45 : pressed ? 0.7 : 1, flexDirection: 'row', gap: 8,
+          paddingHorizontal: small ? 12 : 18, paddingVertical: small ? 7 : 12, minHeight: small ? 36 : 46, alignItems: 'center', justifyContent: 'center',
+          opacity: disabled && !off ? 0.45 : pressed ? 0.7 : 1, flexDirection: 'row', gap: 8,
         },
         style,
       ]}
@@ -114,9 +118,10 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(o.value)}
-            style={{ flex: 1, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 7, backgroundColor: on ? c.surface : 'transparent', alignItems: 'center' }}
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={{ flex: 1, minHeight: 34, justifyContent: 'center', paddingHorizontal: 6, borderRadius: 7, backgroundColor: on ? c.selected : 'transparent', alignItems: 'center' }}
           >
-            <Text style={{ color: on ? c.text : c.muted, fontWeight: on ? '600' : '500', fontSize: 13 }}>{o.label}</Text>
+            <Text style={{ color: on ? c.text : c.muted, fontWeight: on ? '600' : '500', fontSize: 13 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -175,23 +180,28 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 }
 
 /** A tappable row inside a Card: label on the left, value and chevron on the right. */
-export function FieldRow({ label, value, onPress, last, children }: { label: string; value?: ReactNode; onPress?: () => void; last?: boolean; children?: ReactNode }) {
+export function FieldRow({ label, value, onPress, last, external, children }: {
+  label: string; value?: ReactNode; onPress?: () => void; last?: boolean; external?: boolean; children?: ReactNode;
+}) {
   const c = useColors();
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
+      accessible={!children}
+      accessibilityRole={onPress ? (external ? 'link' : 'button') : undefined}
+      accessibilityLabel={typeof value === 'string' ? `${label}, ${value}` : undefined}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, gap: 10, minHeight: 46,
         borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.border, backgroundColor: pressed ? c.surface2 : 'transparent',
       })}
     >
-      <Text style={{ color: c.muted, fontSize: 15, width: 92 }}>{label}</Text>
+      <Text style={{ color: c.muted, fontSize: 15, minWidth: 92, maxWidth: '45%' }} numberOfLines={2}>{label}</Text>
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
         {typeof value === 'string' ? <Text style={{ color: c.text, fontSize: 15 }} numberOfLines={1}>{value}</Text> : value}
         {children}
       </View>
-      {onPress && <Text style={{ color: c.muted, fontSize: 18 }}>›</Text>}
+      {onPress && <Text style={{ color: c.muted, fontSize: external ? 15 : 18 }} importantForAccessibility="no">{external ? '↗' : '›'}</Text>}
     </Pressable>
   );
 }

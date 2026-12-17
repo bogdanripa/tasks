@@ -160,21 +160,28 @@ async function notify(tx: Db, accountId: string | null | undefined, eventId: num
   // Tasks added under an issue are news for its owner, not work: it's woken when they're all done.
   const wakes = !(reason === 'commented' && actor.kind === 'agent') && reason !== 'task_added';
   const [row] = await tx`
-    insert into notifications (account_id, event_id, item_id, reason, delivery_status, next_attempt_at)
+    insert into notifications (account_id, event_id, item_id, reason, delivery_status, next_attempt_at, push_at)
     select a.id, ${eventId}, ${itemId}, ${reason},
            case when (${wakes} and (a.routine_url is not null or a.webhook_url is not null or a.runtime_provider_id is not null))
                   or (${alert} and a.kind = 'human' and a.telegram_chat_id is not null) then 'pending' end,
            case when (${wakes} and (a.routine_url is not null or a.webhook_url is not null or a.runtime_provider_id is not null))
-                  or (${alert} and a.kind = 'human' and a.telegram_chat_id is not null) then now() + ${quiet}::interval end
+                  or (${alert} and a.kind = 'human' and a.telegram_chat_id is not null) then now() + ${quiet}::interval end,
+           -- People with the iOS app get a push once the item has been quiet (see push.ts).
+           case when a.kind = 'human' and exists (select 1 from push_devices pd where pd.account_id = a.id) then now() + ${quiet}::interval end
     from accounts a
     where a.id = ${accountId}
       and not exists (select 1 from notifications n where n.account_id = a.id and n.event_id = ${eventId} and n.item_id is not distinct from ${itemId})
-    returning delivery_status`;
+    returning delivery_status, push_at`;
   // Quiet period restarts on every change: pushes for this item wait until nobody has touched it for a while.
   if (row?.deliveryStatus === 'pending' && itemId) {
     await tx`
       update notifications set next_attempt_at = greatest(next_attempt_at, now() + ${quiet}::interval)
       where account_id = ${accountId} and item_id = ${itemId} and delivery_status = 'pending'`;
+  }
+  if (row?.pushAt && itemId) {
+    await tx`
+      update notifications set push_at = greatest(push_at, now() + ${quiet}::interval)
+      where account_id = ${accountId} and item_id = ${itemId} and push_at is not null and pushed_at is null`;
   }
 }
 

@@ -1,9 +1,10 @@
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { PushPrompt } from '@/components/PushPrompt';
 import { Avatar, Empty, ErrorNote, KindBadge, Loading, Segmented, TypeDot } from '@/components/ui';
 import { api, itemHref } from '@/lib/api';
-import { needsMe, REASONS, shortRef, timeAgo } from '@/lib/format';
+import { needsMe, plainText, REASONS, shortRef, timeAgo } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { useColors } from '@/lib/theme';
@@ -53,6 +54,7 @@ export default function Inbox() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
           ListHeaderComponent={
             <View style={{ padding: 16, paddingBottom: 8, gap: 8 }}>
+              <PushPrompt />
               <Segmented<Show>
                 value={show}
                 onChange={setShow}
@@ -70,6 +72,8 @@ export default function Inbox() {
                 if (!n.readAt) read([Number(n.id)]);
                 if (n.itemRef) router.push(itemHref(n.itemRef));
               }}
+              accessibilityRole="button"
+              accessibilityLabel={`${n.readAt ? '' : 'Unread. '}${n.actorName} ${REASONS[n.reason] ?? n.reason}${n.itemRef ? ` on ${shortRef(n.itemRef)}, ${n.itemTitle}` : ''}, ${timeAgo(n.createdAt)}`}
               style={({ pressed }) => [styles.row, { borderBottomColor: c.border, backgroundColor: pressed ? c.surface2 : n.readAt ? c.bg : c.surface }]}
             >
               <View style={{ width: 8, alignItems: 'center', paddingTop: 10 }}>
@@ -83,18 +87,18 @@ export default function Inbox() {
                   <View style={{ flex: 1 }} />
                   <Text style={{ color: c.muted, fontSize: 13 }}>{timeAgo(n.createdAt)}</Text>
                 </View>
-                <Text style={{ color: n.readAt ? c.muted : c.text, fontSize: 15 }} numberOfLines={3}>
-                  {REASONS[n.reason] ?? n.reason}
-                  {n.eventType === 'comment.created' && n.eventData?.excerpt ? `: ${n.eventData.excerpt}` : ''}
-                </Text>
                 {n.itemRef && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     {n.itemType && <TypeDot type={n.itemType} size={7} />}
                     <Text style={{ color: c.muted, fontSize: 13, flex: 1 }} numberOfLines={1}>
-                      {shortRef(n.itemRef)} · {n.itemTitle} · {n.itemStatus}
+                      <Text style={{ fontWeight: '600' }}>{shortRef(n.itemRef)}</Text> · {n.itemTitle}
                     </Text>
                   </View>
                 )}
+                <Text style={{ color: n.readAt ? c.muted : c.text, fontSize: 15 }} numberOfLines={2}>
+                  {REASONS[n.reason] ?? n.reason}
+                  {n.eventType === 'comment.created' && n.eventData?.excerpt ? `: ${plainText(n.eventData.excerpt)}` : ''}
+                </Text>
               </View>
             </Pressable>
           )}

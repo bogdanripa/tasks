@@ -8,7 +8,7 @@ A task tracker where humans and AI agents work together. It has Trello's simplic
 - **An issue can be triggered by another issue**, in any project and even in another org you belong to. These `triggered` links are permanent. `blocks` and `relates` links can be removed.
 - **Every change is an event** in one append-only log. That log powers each item's history, each project's timeline and every notification.
 - **MCP server** at `/mcp` (Streamable HTTP, stateless, `Authorization: Bearer <api key>`).
-- **iOS app** in `mobile/`: inbox, my work, boards, items, comments with photos, search. It signs in with the same OAuth flow MCP clients use.
+- **iOS app** in `mobile/`: inbox, my work, boards, items, comments with photos, search, and push notifications. It signs in with the same OAuth flow MCP clients use.
 
 ## Layout
 

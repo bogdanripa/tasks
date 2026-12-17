@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { memberOptions } from '@/components/ItemRow';
 import { useOptionSheet } from '@/components/OptionSheet';
 import { Avatar, Card, ErrorNote, FieldRow } from '@/components/ui';
@@ -22,7 +22,8 @@ export default function NewItem() {
   const c = useColors();
   const sheet = useOptionSheet();
   const isTask = !!params.parent;
-  const [projectRef, setProjectRef] = useState(params.project ?? '');
+  // A triggered issue starts in the trigger's project (it can go anywhere).
+  const [projectRef, setProjectRef] = useState(params.project ?? (params.triggeredBy ? params.triggeredBy.replace(/-\d+$/, '') : ''));
   const [org, key] = projectRef ? projectRef.split('/') : [null, null];
   const projects = useFetch<Project[]>('/api/projects').data ?? [];
   const project = projects.find((p) => p.ref === projectRef);
@@ -40,6 +41,15 @@ export default function NewItem() {
   const what = isTask ? 'task' : 'issue';
   const heading = isTask ? `New task in ${shortRef(params.parent!)}` : params.triggeredBy ? `Triggered by ${shortRef(params.triggeredBy)}` : 'New issue';
   const assigneeMember = members.find((m) => m.id === assignee);
+
+  const dirty = !!(title.trim() || body.trim());
+  const cancel = () => {
+    if (!dirty) return router.back();
+    Alert.alert(`Discard this ${what}?`, undefined, [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => router.back() },
+    ]);
+  };
 
   const create = async () => {
     if (!title.trim() || !org || !key) return;
@@ -68,13 +78,14 @@ export default function NewItem() {
       <Stack.Screen
         options={{
           title: heading,
+          gestureEnabled: !dirty, // no swipe-away while there's something typed
           headerLeft: () => (
-            <Pressable onPress={() => router.back()} hitSlop={10}>
+            <Pressable onPress={cancel} hitSlop={10} accessibilityRole="button">
               <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
             </Pressable>
           ),
           headerRight: () => (
-            <Pressable onPress={create} disabled={!title.trim() || !projectRef || busy} hitSlop={10}>
+            <Pressable onPress={create} disabled={!title.trim() || !projectRef || busy} hitSlop={10} accessibilityRole="button" accessibilityState={{ disabled: !title.trim() || !projectRef || busy }}>
               <Text style={{ color: c.accent, fontSize: 17, fontWeight: '700', opacity: !title.trim() || !projectRef || busy ? 0.4 : 1 }}>Create</Text>
             </Pressable>
           ),
@@ -90,7 +101,7 @@ export default function NewItem() {
           onChangeText={setTitle}
           placeholder={isTask ? 'What needs doing?' : 'What’s needed?'}
           placeholderTextColor={c.muted}
-          style={[styles.input, { fontSize: 20, fontWeight: '600', color: c.text, backgroundColor: c.surface, borderColor: c.border }]}
+          style={[styles.input, { fontSize: 20, fontWeight: title ? '600' : '400', color: c.text, backgroundColor: c.surface, borderColor: c.border }]}
         />
         <TextInput
           multiline
@@ -104,7 +115,7 @@ export default function NewItem() {
           {!params.project && (
             <FieldRow
               label="Project"
-              value={project ? `${project.ref} · ${project.name}` : 'Choose…'}
+              value={project ? `${project.ref} · ${project.name}` : <Text style={{ color: c.danger, fontSize: 15 }}>Required: choose…</Text>}
               onPress={async () => {
                 const v = await sheet.open({
                   title: 'In project',
@@ -132,7 +143,7 @@ export default function NewItem() {
           )}
           <FieldRow
             label="Needs skill"
-            value={skill ?? 'none'}
+            value={skill ?? 'None'}
             onPress={async () => {
               const v = await sheet.open({
                 title: 'Needs skill',
@@ -163,7 +174,7 @@ export default function NewItem() {
             value={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {assigneeMember && <Avatar name={assigneeMember.name} kind={assigneeMember.kind} size={22} />}
-                <Text style={{ color: assigneeMember ? c.text : c.muted, fontSize: 15 }}>{assigneeMember?.name ?? (skill ? 'By skill' : 'Unassigned')}</Text>
+                <Text style={{ color: assigneeMember ? c.text : c.muted, fontSize: 15 }}>{assigneeMember?.name ?? (!org ? 'Choose a project first' : skill ? 'By skill' : 'Unassigned')}</Text>
               </View>
             }
           />

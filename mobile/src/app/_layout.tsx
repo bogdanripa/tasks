@@ -1,11 +1,13 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SessionProvider, useSession } from '@/lib/session';
 import { useColors } from '@/lib/theme';
+import { api, itemHref } from '@/lib/api';
+import { clearTapped, useTapped } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -33,6 +35,7 @@ function Root() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="auto" />
+      {signedIn && <OpenTapped />}
       <Stack screenOptions={{ headerTintColor: c.accent, headerTitleStyle: { color: c.text }, contentStyle: { backgroundColor: c.bg }, headerBackButtonDisplayMode: 'minimal' }}>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
@@ -49,4 +52,20 @@ function Root() {
       </Stack>
     </ThemeProvider>
   );
+}
+
+/** A tapped push notification opens its item and marks it read. */
+function OpenTapped() {
+  const tapped = useTapped();
+  const router = useRouter();
+  const { refreshMe } = useSession();
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tapped || handled.current === tapped.key) return;
+    handled.current = tapped.key;
+    clearTapped();
+    if (tapped.notificationId) api('POST', '/api/inbox/read', { ids: [Number(tapped.notificationId)] }).then(refreshMe, () => {});
+    router.push(tapped.ref ? (itemHref(tapped.ref) as never) : ('/inbox' as never));
+  }, [tapped, router, refreshMe]);
+  return null;
 }

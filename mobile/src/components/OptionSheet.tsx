@@ -51,7 +51,7 @@ export function useOptionSheet() {
       <View style={{ flex: 1, backgroundColor: c.bg }}>
         <View style={[styles.head, { borderBottomColor: c.border }]}>
           <Text style={{ color: c.text, fontSize: 17, fontWeight: '600', flex: 1 }} numberOfLines={1}>{config?.title}</Text>
-          <Pressable onPress={() => finish(undefined)} hitSlop={12}>
+          <Pressable onPress={() => finish(undefined)} hitSlop={12} accessibilityRole="button">
             <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
           </Pressable>
         </View>
@@ -83,6 +83,9 @@ export function useOptionSheet() {
                 {header && <Text style={[styles.group, { color: c.muted }]}>{header}</Text>}
                 <Pressable
                   onPress={() => finish(o.value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={o.hint ? `${o.label}, ${o.hint}` : o.label}
                   style={({ pressed }) => [styles.row, { borderBottomColor: c.border, backgroundColor: pressed ? c.surface2 : c.surface }]}
                 >
                   {o.icon}

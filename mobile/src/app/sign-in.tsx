@@ -63,7 +63,7 @@ export default function SignIn() {
             <Text style={{ color: c.accent, fontSize: 14 }}>{custom ? `Use ${DEFAULT_SERVER.replace('https://', '')}` : 'Use another server'}</Text>
           </Pressable>
           <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', lineHeight: 17 }}>
-            You’ll sign in on the web and allow the app. It gets its own key, which you can revoke any time in Settings → Personal API keys.
+            You’ll sign in on the web and allow the app. You can revoke its access there any time.
           </Text>
         </View>
       </KeyboardAvoidingView>

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { itemHref } from '@/lib/api';
-import { shortRef } from '@/lib/format';
+import { itemLabel, shortRef } from '@/lib/format';
 import { useColors } from '@/lib/theme';
 import type { Item, Member } from '@/lib/types';
 import type { Option } from './OptionSheet';
@@ -13,6 +13,8 @@ export function ItemRow({ item, showAssignee, showOrg }: { item: Item; showAssig
   return (
     <Pressable
       onPress={() => router.push(itemHref(item.ref))}
+      accessibilityRole="button"
+      accessibilityLabel={itemLabel(item)}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? c.surface2 : c.surface, borderBottomColor: c.border }]}
     >
       <View style={{ paddingTop: 6 }}><TypeDot type={item.type} /></View>

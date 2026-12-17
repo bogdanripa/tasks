@@ -46,6 +46,29 @@ export function linkVerb(kind: string, outgoing: boolean) {
   return 'relates to';
 }
 
+/** What VoiceOver reads for a card or row: one sentence instead of its dots, refs, pills and avatar. */
+export function itemLabel(i: { type: string; ref: string; title: string; status?: string; assigneeName?: string | null; blockedBy?: string[] | null; working?: boolean | null }) {
+  const parts = [`${i.type === 'task' ? 'Task' : 'Issue'} ${shortRef(i.ref)}`, i.title];
+  if (i.status) parts.push(i.status);
+  parts.push(i.assigneeName ? `assigned to ${i.assigneeName}` : 'unassigned');
+  if (i.working) parts.push('being worked on');
+  if (i.blockedBy?.length) parts.push(`blocked by ${i.blockedBy.map(shortRef).join(', ')}`);
+  return parts.join(', ');
+}
+
+/** Markdown as one line of plain text, for previews. */
+export function plainText(md: string, max = 140) {
+  const t = md
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '🖼')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#+\s*|^>\s*|^[-*+]\s+/gm, '')
+    .replace(/[*_`~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
+}
+
 /** One line for an event, as the web's history and timeline say it (web/src/ui.tsx describe()). */
 export function describeEvent(e: Event, showItem: boolean): string {
   const d = e.data ?? {};
@@ -79,7 +102,7 @@ export function describeEvent(e: Event, showItem: boolean): string {
     case 'task.added':
       return `added task ${shortRef(d.ref)} “${d.title}”${item ? ` to ${item}` : ''}`;
     case 'comment.created':
-      return `commented${item ? ` on ${item}` : ''}: ${d.excerpt ?? ''}`;
+      return `commented${item ? ` on ${item}` : ''}: ${plainText(d.excerpt ?? '')}`;
     case 'link.created':
     case 'link.removed':
       return `${e.type === 'link.removed' ? 'removed link: ' : 'linked '}${shortRef(d.from)} ${linkVerb(d.kind, true)} ${shortRef(d.to)}`;

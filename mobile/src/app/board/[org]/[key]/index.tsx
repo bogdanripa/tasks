@@ -2,12 +2,12 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, useWindowDimensions, View , type ScrollViewInstance } from 'react-native';
 import { AssigneeChip, matchAssignee, type Assignee } from '@/components/AssigneeFilter';
 import { BoardCard } from '@/components/BoardCard';
 import { ItemRow } from '@/components/ItemRow';
 import { useOptionSheet } from '@/components/OptionSheet';
-import { Empty, ErrorNote, Loading, Segmented } from '@/components/ui';
+import { Button, Empty, ErrorNote, Loading, Segmented } from '@/components/ui';
 import { api, serverUrl } from '@/lib/api';
 import { shortRef } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
@@ -39,6 +39,8 @@ export default function Board() {
   const [opError, setOpError] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
   const columnsList = useRef<FlatList<string>>(null);
+  const outer = useRef<ScrollViewInstance>(null);
+  const outerY = useRef(0);
   const opened = useRef(false);
 
   const shown = (i: Item) => (filter === 'all' || i.type === filter) && matchAssignee(i, assignee, me?.id ?? '');
@@ -192,7 +194,13 @@ export default function Board() {
         />
       ) : (
         <ScrollView
+          ref={outer}
           contentInsetAdjustmentBehavior="automatic"
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          scrollEventThrottle={100}
+          onScroll={(e) => (outerY.current = e.nativeEvent.contentOffset.y)}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
         >
           {header}
@@ -200,7 +208,12 @@ export default function Board() {
           <FlatList
             ref={columnsList}
             horizontal
-            onMomentumScrollEnd={(e) => setCurrent(Math.max(0, Math.min(project.columns.length - 1, Math.round(e.nativeEvent.contentOffset.x / step))))}
+            onMomentumScrollEnd={(e) => {
+              const i = Math.max(0, Math.min(project.columns.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
+              // Paging sideways from far down a long column would land mid-way down (or past) the next one: start it at the top.
+              if (i !== current && outerY.current > 200) outer.current?.scrollTo({ y: 0, animated: true });
+              setCurrent(i);
+            }}
             data={project.columns}
             keyExtractor={(s) => s}
             showsHorizontalScrollIndicator={false}
@@ -246,11 +259,16 @@ function QuickAdd({ org, projectKey, status, onAdded }: { org: string; projectKe
   const [saving, setSaving] = useState(false);
   if (!open) {
     return (
-      <Pressable onPress={() => setOpen(true)} style={styles.more}>
+      <Pressable onPress={() => setOpen(true)} style={styles.more} accessibilityRole="button" accessibilityLabel={`Add issue to ${status}`}>
         <Text style={{ color: c.muted, fontSize: 15 }}>+ Add issue</Text>
       </Pressable>
     );
   }
+  const close = () => {
+    setTitle('');
+    setError(null);
+    setOpen(false);
+  };
   const submit = async () => {
     if (!title.trim() || saving) return;
     setSaving(true);
@@ -258,7 +276,8 @@ function QuickAdd({ org, projectKey, status, onAdded }: { org: string; projectKe
       await api('POST', `/api/projects/${org}/${projectKey}/items`, { type: 'issue', title: title.trim(), status });
       setTitle('');
       setError(null);
-      onAdded();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      onAdded(); // the field stays open for the next one
     } catch (e) {
       setError((e as Error).message);
     }
@@ -279,6 +298,10 @@ function QuickAdd({ org, projectKey, status, onAdded }: { org: string; projectKe
         onBlur={() => !title.trim() && setOpen(false)}
         style={{ backgroundColor: c.surface, borderRadius: radius, borderWidth: 1, borderColor: c.brand, padding: 10, fontSize: 15, color: c.text, minHeight: 60 }}
       />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button title="Add issue" kind="primary" small onPress={submit} disabled={!title.trim()} busy={saving} style={{ flex: 1 }} />
+        <Button title="Cancel" kind="ghost" small onPress={close} />
+      </View>
       <ErrorNote error={error} />
     </View>
   );

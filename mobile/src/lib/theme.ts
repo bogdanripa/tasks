@@ -13,12 +13,13 @@ const light = {
   accentSoft: '#fff0bf',
   brand: '#f5b301',
   brandInk: '#231b0e',
-  agent: '#0f8a7e',
+  agent: '#0b6f66',
   agentSoft: '#d6f5ef',
-  issue: '#d9432b',
+  issue: '#b8361f',
   task: '#9a5f00',
   danger: '#c62828',
   ok: '#2e7d32',
+  selected: '#ffffff',
 };
 
 const dark: typeof light = {
@@ -39,9 +40,11 @@ const dark: typeof light = {
   task: '#ffc62e',
   danger: '#ff6b6b',
   ok: '#6fcf73',
+  selected: '#4a4026',
 };
 
 export type Colors = typeof light;
+
 
 export function useColors(): Colors {
   return useColorScheme() === 'dark' ? dark : light;

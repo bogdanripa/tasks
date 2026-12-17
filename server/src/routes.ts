@@ -14,6 +14,7 @@ import * as github from './github.js';
 import * as connectors from './connectors.js';
 import * as values from './projectValues.js';
 import * as alerts from './alerts.js';
+import * as push from './push.js';
 import { watchdogTick } from './watchdog.js';
 import { emailRoutes } from './emailPrefs.js';
 
@@ -162,6 +163,32 @@ export function apiRoutes(app: FastifyInstance) {
     summary: 'send your alerts to a Telegram chat through your bot (sends a test message first); {"telegram": null} turns it off',
     body: z.object({ telegram: z.object({ botToken: z.string().min(20).max(200), chatId: z.string().min(1).max(64) }).nullable() }),
   }, async (req, { body }) => alerts.setTelegram(await requireActor(req), body.telegram));
+
+  // ---- push notifications (the iOS app) ----
+  const scope = z.enum(['all', 'needs_me']).describe('all: everything in your inbox; needs_me: only what needs you');
+  route(app, 'GET', '/api/me/push-devices', { section: 'You', summary: 'the phones that get your push notifications' }, async (req) =>
+    push.listDevices(await requireActor(req)),
+  );
+  route(app, 'POST', '/api/me/push-devices', {
+    section: 'You',
+    summary: 'register this phone for push notifications (an Expo push token from the Mustered app); registering again refreshes it',
+    body: z.object({
+      token: z.string().min(10).max(300),
+      platform: z.enum(['ios', 'android']).optional(),
+      name: z.string().max(100).optional(),
+      scope: scope.optional(),
+    }),
+  }, async (req, { body }) => push.registerDevice(await requireActor(req), body));
+  route(app, 'PATCH', '/api/me/push-devices', {
+    section: 'You',
+    summary: 'choose what this phone is pushed',
+    body: z.object({ token: z.string().min(10).max(300), scope }),
+  }, async (req, { body }) => push.setScope(await requireActor(req), body.token, body.scope));
+  route(app, 'DELETE', '/api/me/push-devices', {
+    section: 'You',
+    summary: 'stop push notifications to a phone, by its token (from the phone) or id (from anywhere)',
+    body: z.object({ token: z.string().max(300).optional(), id: z.string().uuid().optional() }),
+  }, async (req, { body }) => push.removeDevice(await requireActor(req), body));
 
   // ---- project values ----
   route(app, 'GET', '/api/projects/:org/:key/values', { section: 'Projects', summary: 'the project’s shared values (key/value notes like staging_url; any member)' }, async (req) =>

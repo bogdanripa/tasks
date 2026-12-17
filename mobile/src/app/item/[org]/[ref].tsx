@@ -1,7 +1,8 @@
+import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventRow } from '@/components/EventRow';
 import { memberOptions } from '@/components/ItemRow';
@@ -47,11 +48,25 @@ export default function ItemScreen() {
     reload();
   };
 
+  // The checkbox moves a task to the last column, or back to the one before it.
+  const toggleTask = async (t: Item) => {
+    const cols = project.columns;
+    const to = t.done ? cols[Math.max(0, cols.length - 2)] : cols[cols.length - 1];
+    Haptics.selectionAsync();
+    try {
+      await api('PATCH', `/api/items/${t.ref}`, { status: to });
+      setOpError(null);
+    } catch (e) {
+      setOpError((e as Error).message);
+    }
+    reload();
+  };
+
   const pickStatus = async () => {
     const v = await sheet.open({
       title: 'Status',
       selected: item.status,
-      options: project.columns.map((s, i) => ({ value: s, label: s, hint: i === project.columns.length - 1 ? 'Done' : undefined })),
+      options: project.columns.map((s, i) => ({ value: s, label: s, hint: i === project.columns.length - 1 && s !== 'Done' ? 'Done' : undefined })),
     });
     if (v && v !== item.status) patch({ status: v });
   };
@@ -139,7 +154,9 @@ export default function ItemScreen() {
     : item.status.toLowerCase() === 'backlog' ? `In Backlog, so ${item.assigneeName} isn’t pinged. Move it out of Backlog to start the agent.`
     : openBlockers.length ? `Waiting on ${openBlockers.map((l) => shortRef(l.ref)).join(', ')}, so ${item.assigneeName} isn’t pinged until ${openBlockers.length > 1 ? 'they’re' : 'it’s'} done.`
     : `${item.assigneeName} is pinged once this item has been left alone for a couple of minutes after a change.`;
-  const shownHistory = historyAll ? history : history.slice(0, HISTORY_PAGE);
+  // Comments are shown above, and a new task's own "created" row says the same as "added task".
+  const changes = history.filter((e) => e.type !== 'comment.created' && e.type !== 'task.added');
+  const shownHistory = historyAll ? changes : changes.slice(0, HISTORY_PAGE);
 
   return (
     <>
@@ -223,7 +240,7 @@ export default function ItemScreen() {
               </View>
             }
           />
-          <FieldRow label="Needs skill" value={item.skill ?? 'none'} onPress={pickSkill} last />
+          <FieldRow label="Needs skill" value={item.skill ?? 'None'} onPress={pickSkill} last />
         </Card>
         {!item.assigneeId && item.skill && !item.done && (
           <Text style={[styles.hint, { color: c.accent }]}>Nobody in this organization has the skill “{item.skill}”, so it’s waiting. Give it to someone in the organization’s settings.</Text>
@@ -245,12 +262,12 @@ export default function ItemScreen() {
             {tasks.length === 0 ? (
               <Text style={{ color: c.muted }}>Break this issue into tasks and assign them to people or agents.</Text>
             ) : (
-              <Card>{inWorkOrder(tasks).map((t, i, all) => <TaskRow key={t.ref} t={t} last={i === all.length - 1} />)}</Card>
+              <Card>{inWorkOrder(tasks).map((t, i, all) => <TaskRow key={t.ref} t={t} last={i === all.length - 1} onToggle={() => toggleTask(t)} />)}</Card>
             )}
           </>
         )}
 
-        <SectionHead title="Dependencies" />
+        <SectionHead title="Links" />
         {links.length > 0 && (
           <Card>
             {[...links.filter((l) => !l.outgoing), ...links.filter((l) => l.outgoing)].map((l, i) => (
@@ -300,8 +317,8 @@ export default function ItemScreen() {
 
         <SectionHead title="History" />
         {shownHistory.map((e) => <EventRow key={e.id} e={e} showItem={e.itemId !== item.id} compact />)}
-        {history.length > HISTORY_PAGE && (
-          <SmallLink title={historyAll ? 'Show less' : `Show all ${history.length}`} onPress={() => setHistoryAll(!historyAll)} />
+        {changes.length > HISTORY_PAGE && (
+          <SmallLink title={historyAll ? 'Show less' : `Show all ${changes.length}`} onPress={() => setHistoryAll(!historyAll)} />
         )}
         <Text style={{ color: c.muted, fontSize: 12, marginTop: 16 }}>
           Created {item.createdAt ? timeAgo(item.createdAt) : ''} · Updated {item.updatedAt ? timeAgo(item.updatedAt) : ''}
@@ -333,7 +350,7 @@ function SmallLink({ title, onPress }: { title: string; onPress: () => void }) {
 }
 
 /** Where a task stands in the plan: done, being worked on, waiting on blockers, or ready to start. */
-function TaskRow({ t, last }: { t: Item; last: boolean }) {
+function TaskRow({ t, last, onToggle }: { t: Item; last: boolean; onToggle: () => void }) {
   const c = useColors();
   const state = t.done ? t.status
     : t.working ? 'working'
@@ -342,11 +359,20 @@ function TaskRow({ t, last }: { t: Item; last: boolean }) {
   return (
     <Pressable
       onPress={() => router.push(itemHref(t.ref))}
+      accessibilityRole="link"
+      accessibilityLabel={`Task ${shortRef(t.ref)}, ${t.title}, ${state}${t.assigneeName ? `, ${t.assigneeName}` : ''}`}
       style={({ pressed }) => [styles.taskRow, { borderBottomColor: c.border, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, backgroundColor: pressed ? c.surface2 : 'transparent' }]}
     >
-      <View style={[styles.check, { borderColor: t.done ? c.ok : c.border, backgroundColor: t.done ? c.ok : 'transparent' }]}>
-        {t.done && <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>✓</Text>}
-      </View>
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: !!t.done }}
+        accessibilityLabel={t.done ? `Reopen ${shortRef(t.ref)}` : `Mark ${shortRef(t.ref)} done`}
+        hitSlop={12}
+        style={({ pressed }) => [styles.check, { borderColor: t.done ? c.ok : c.muted, backgroundColor: t.done ? c.ok : 'transparent', opacity: pressed ? 0.5 : 1 }]}
+      >
+        {t.done && <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>✓</Text>}
+      </Pressable>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ color: c.text, fontSize: 15, textDecorationLine: t.done ? 'line-through' : 'none', opacity: t.done ? 0.6 : 1 }} numberOfLines={2}>{t.title}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -417,11 +443,18 @@ function DescriptionEditor({ visible, initial, org, onClose, onSave }: {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cancel = () => {
+    if (draft === initial) return onClose();
+    Alert.alert('Discard your changes?', undefined, [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: onClose },
+    ]);
+  };
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => { setDraft(initial); setError(null); }} onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => { setDraft(initial); setError(null); }} onRequestClose={cancel}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
         <View style={[styles.sheetHead, { borderBottomColor: c.border }]}>
-          <Pressable onPress={onClose} hitSlop={10}><Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text></Pressable>
+          <Pressable onPress={cancel} hitSlop={10} accessibilityRole="button"><Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text></Pressable>
           <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>Description</Text>
           <Pressable
             disabled={busy}
@@ -463,7 +496,7 @@ function DescriptionEditor({ visible, initial, org, onClose, onSave }: {
             }}
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
