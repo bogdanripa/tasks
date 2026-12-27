@@ -211,9 +211,12 @@ The image is built for `linux/arm64`. It listens on `:80` on IPv4 and IPv6 and e
 | --- | --- |
 | `DATABASE_URL` | injected by pironman when the app has a Postgres DB |
 | `PUBLIC_URL` | e.g. `https://mustered.dev` |
+| `REPORTS_EMAIL` | Optional: where reports of content and people are emailed. Without it they are only saved, in the `reports` table |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_B64` | Optional: a Sign in with Apple key, to revoke Mustered's access at Apple when someone deletes their account. Signing in works without it. `APPLE_BUNDLE_ID` defaults to `dev.mustered.app` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client; redirect URI `${PUBLIC_URL}/auth/google/callback` |
 | `SECRETS_KEY` | long random string; encrypts routine tokens at rest (required) |
+
+Handling a report: read it in `reports`, delete the content, set `accounts.deactivated_at` to lock its author out, then set `reports.handled_at`.
 
 Keep the app always on (`sleep_when_idle: false`). Webhook retries and agent long-polls need a live process.
 

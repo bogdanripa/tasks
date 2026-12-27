@@ -7,7 +7,7 @@ export class ApiError extends Error {
 }
 
 // Changes that confirm themselves on screen (the board, comments, links, reading the inbox) don't toast.
-const QUIET = [/^\/api\/items\//, /\/items$/, /^\/api\/comments\//, /^\/api\/links/, /^\/api\/notifications/, /^\/api\/me\b/, /^\/api\/inbox\//, /^\/auth\//, /\/test$/, /\/read$/, /\/models$/];
+const QUIET = [/^\/api\/items\//, /\/items$/, /^\/api\/comments\//, /^\/api\/links/, /^\/api\/notifications/, /^\/api\/me\b/, /^\/api\/reports$/, /^\/api\/inbox\//, /^\/auth\//, /\/test$/, /\/read$/, /\/models$/];
 
 function confirmation(method: string, path: string) {
   if (method === 'GET' || QUIET.some((re) => re.test(path))) return null;

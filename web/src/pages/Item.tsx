@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, itemPath, type Event } from '../api';
 import { useSession } from '../App';
+import { blockPerson, ReportModal, type ReportTarget } from './Report';
 import { ImageUploadBar, useImageUpload } from '../images';
 import { Avatar, EditableMarkdown, ErrorNote, EventRow, KindBadge, Markdown, Modal, SkillChip, RefLink, Time, TypeBadge, linkVerb, useFetch, Working } from '../ui';
 
@@ -14,6 +15,7 @@ export default function ItemPage() {
   const [editing, setEditing] = useState<'title' | null>(null);
   const [draft, setDraft] = useState('');
   const [modal, setModal] = useState<'task' | 'link' | 'trigger' | null>(null);
+  const [report, setReport] = useState<{ target: ReportTarget; what: string; author: { id: string; name: string } } | null>(null);
   const { me } = useSession();
   const navigate = useNavigate();
 
@@ -162,10 +164,25 @@ export default function ItemPage() {
                 <li key={c.id}>
                   <Avatar name={c.authorName} kind={c.authorKind} url={c.authorAvatar} />
                   <div>
-                    <div>
-                      <b>{c.authorName}</b> <KindBadge kind={c.authorKind} /> · <Time iso={c.createdAt} />
+                    <div className="comment-head">
+                      <span><b>{c.authorName}</b> <KindBadge kind={c.authorKind} /> · <Time iso={c.createdAt} /></span>
+                      {c.authorId !== me.id && (
+                        <span className="comment-actions">
+                          <button className="link small" onClick={() => setReport({ target: { kind: 'comment', commentId: c.id }, what: 'comment', author: { id: c.authorId, name: c.authorName } })}>Report</button>
+                          {!c.authorBlocked && (
+                            <button className="link small" onClick={async () => (await blockPerson(c.authorId, c.authorName)) && reload()}>Block</button>
+                          )}
+                        </span>
+                      )}
                     </div>
-                    <div className="body"><Markdown>{c.body}</Markdown></div>
+                    {c.authorBlocked ? (
+                      <details className="blocked-comment">
+                        <summary className="muted small">You blocked {c.authorName}. Show the comment</summary>
+                        <div className="body"><Markdown>{c.body}</Markdown></div>
+                      </details>
+                    ) : (
+                      <div className="body"><Markdown>{c.body}</Markdown></div>
+                    )}
                   </div>
                 </li>
               ))}
@@ -214,10 +231,18 @@ export default function ItemPage() {
             </p>
           )}
           <div className="side-meta muted small">
-            Created <Time iso={item.createdAt} />
+            Created <Time iso={item.createdAt} />{item.creatorName && ` by ${item.creatorName}`}
             <br />
             Updated <Time iso={item.updatedAt} />
           </div>
+          {item.createdBy !== me.id && (
+            <div className="row-gap">
+              <button className="link small" onClick={() => setReport({ target: { kind: 'item', ref: fullRef }, what: item.type, author: { id: item.createdBy, name: item.creatorName ?? 'The author' } })}>Report {item.type}</button>
+              {!item.creatorBlocked && item.creatorName && (
+                <button className="link small" onClick={async () => (await blockPerson(item.createdBy, item.creatorName)) && reload()}>Block {item.creatorName}</button>
+              )}
+            </div>
+          )}
           {(item.createdBy === me.id || me.orgs.find((o) => o.slug === org)?.role !== 'member') && (
             <button
               className="small ghost danger"
@@ -245,6 +270,7 @@ export default function ItemPage() {
         </aside>
       </div>
 
+      {report && <ReportModal {...report} onClose={() => setReport(null)} />}
       {modal === 'task' && <NewTaskModal parentRef={fullRef} org={org!} projectKey={project.key} members={members} onClose={() => setModal(null)} onDone={reload} />}
       {modal === 'trigger' && <TriggerModal fromRef={fullRef} onClose={() => setModal(null)} />}
       {modal === 'link' && <LinkModal fromRef={fullRef} onClose={() => setModal(null)} onDone={reload} />}

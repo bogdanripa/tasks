@@ -170,6 +170,7 @@ async function notify(tx: Db, accountId: string | null | undefined, eventId: num
            case when a.kind = 'human' and exists (select 1 from push_devices pd where pd.account_id = a.id) then now() + ${quiet}::interval end
     from accounts a
     where a.id = ${accountId} and (a.kind = 'agent' or a.deactivated_at is null) -- not people who deleted their account
+      and not exists (select 1 from user_blocks b where b.account_id = a.id and b.blocked_id = ${actor.id})
       and not exists (select 1 from notifications n where n.account_id = a.id and n.event_id = ${eventId} and n.item_id is not distinct from ${itemId})
     returning delivery_status, push_at`;
   // Quiet period restarts on every change: pushes for this item wait until nobody has touched it for a while.
@@ -1307,7 +1308,8 @@ export async function itemDetail(actor: Actor, ref: string) {
       where (l.from_id = ${item.id} or l.to_id = ${item.id}) and l.removed_at is null
       order by l.created_at`,
     sql`
-      select c.id, c.body, c.created_at, a.id as author_id, a.name as author_name, a.kind as author_kind, a.avatar_url as author_avatar
+      select c.id, c.body, c.created_at, a.id as author_id, a.name as author_name, a.kind as author_kind, a.avatar_url as author_avatar,
+             exists (select 1 from user_blocks b where b.account_id = ${actor.id} and b.blocked_id = a.id) as author_blocked
       from comments c join accounts a on a.id = c.author_id
       where c.item_id = ${item.id} order by c.created_at`,
     sql`
@@ -1316,7 +1318,10 @@ export async function itemDetail(actor: Actor, ref: string) {
       order by e.id desc limit 300`,
   ]);
   const [{ run: workingRun }] = await sql`select ${workingRunSql(sql`${item.id}::uuid`)} as run`;
-  return { item: { ...item, workingRun }, project, parent, tasks, links, comments, history };
+  const [creator] = await sql`
+    select a.name, exists (select 1 from user_blocks b where b.account_id = ${actor.id} and b.blocked_id = a.id) as blocked
+    from accounts a where a.id = ${item.createdBy}`;
+  return { item: { ...item, workingRun, creatorName: creator?.name ?? null, creatorBlocked: creator?.blocked ?? false }, project, parent, tasks, links, comments, history };
 }
 
 export async function timeline(project: Row, opts: { before?: number; limit?: number } = {}) {
@@ -1349,6 +1354,7 @@ export async function inbox(actor: Actor, opts: { unreadOnly?: boolean; afterId?
     join accounts a on a.id = e.actor_id
     left join item_view v on v.id = n.item_id
     where n.account_id = ${actor.id}
+      and not exists (select 1 from user_blocks b where b.account_id = ${actor.id} and b.blocked_id = a.id)
       and (v.id is null or exists (select 1 from memberships m where m.org_id = v.org_id and m.account_id = ${actor.id}))
       ${opts.unreadOnly ? sql`and n.read_at is null` : sql``}
       ${opts.afterId ? sql`and n.id > ${opts.afterId}` : sql``}

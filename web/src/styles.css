@@ -292,6 +292,10 @@ li.done .grow, li.done .title { text-decoration: line-through; color: var(--mute
 .comments li { display: flex; gap: 10px; margin-bottom: 14px; }
 .comments li > div { flex: 1; min-width: 0; }
 .comments .body { margin-top: 4px; }
+.comment-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+.comment-actions { display: flex; gap: 10px; }
+.comment-actions button.link { color: var(--muted); }
+.blocked-comment summary { cursor: pointer; margin-top: 4px; }
 .comment-box .actions { justify-content: flex-end; }
 
 .events .event { display: flex; gap: 9px; padding: 7px 0; border-bottom: 1px solid var(--border); align-items: flex-start; }

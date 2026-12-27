@@ -98,6 +98,7 @@ export default function InvitePage({ me, refreshMe }: { me: Me | null; refreshMe
         <h1><Logo size={40} />Mustered</h1>
         {body}
         <ErrorNote error={error} />
+        {!me && <p className="muted small">By signing in you agree to the <a href="/terms/">terms of use</a> and have read the <a href="/privacy/">privacy policy</a>.</p>}
       </div>
     </div>
   );

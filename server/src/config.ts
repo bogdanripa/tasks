@@ -63,6 +63,8 @@ export const config = {
     tickSeconds: Number(process.env.EMAIL_TICK_SECONDS ?? 60),
     windowHours: Number(process.env.EMAIL_WINDOW_HOURS ?? 6),
   },
+  // Where reports of content and people are emailed. Without it they are only saved (the reports table).
+  reportsEmail: process.env.REPORTS_EMAIL ?? '',
   secretsKey: process.env.SECRETS_KEY ?? (process.env.NODE_ENV === 'production' ? '' : 'dev-only-insecure-secrets-key'),
   // Images pasted/uploaded into descriptions and comments (TAS-2). No env var: the limit is a product
   // decision, not a deployment one, and mirrored client-side so a rejection is immediate.

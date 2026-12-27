@@ -30,7 +30,7 @@ async function actorFromApiKey(key: string): Promise<Actor | null> {
     update api_keys k set last_used_at = now()
     from accounts a
     where k.hash = ${sha256(key)} and k.revoked_at is null and (k.expires_at is null or k.expires_at > now())
-      and a.id = k.account_id
+      and a.id = k.account_id and a.deactivated_at is null
     returning a.id, a.kind, a.name, a.email, a.org_id, k.id as key_id`;
   return (row as Actor) ?? null;
 }
@@ -39,7 +39,7 @@ async function actorFromSession(tok: string): Promise<Actor | null> {
   const [row] = await sql`
     select a.id, a.kind, a.name, a.email, a.org_id
     from sessions s join accounts a on a.id = s.account_id
-    where s.token_hash = ${sha256(tok)} and s.expires_at > now()`;
+    where s.token_hash = ${sha256(tok)} and s.expires_at > now() and a.deactivated_at is null`;
   return (row as Actor) ?? null;
 }
 

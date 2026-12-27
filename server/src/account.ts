@@ -60,7 +60,7 @@ export async function deleteAccount(actor: Actor, confirm: string) {
     // Renamed first, so nothing recorded from here on carries the person's name.
     await tx`
       update accounts set name = 'Deleted user', email = null, google_sub = null, apple_sub = null, apple_refresh_token_enc = null,
-        avatar_url = null, timezone = null, telegram_bot_token_enc = null, telegram_chat_id = null, deactivated_at = now()
+        avatar_url = null, timezone = null, telegram_bot_token_enc = null, telegram_chat_id = null, terms_accepted_at = null, terms_version = null, deactivated_at = now()
       where id = ${me.id}`;
     const ghost = { ...actor, name: 'Deleted user', email: null };
     for (const { orgId } of left) {
@@ -68,7 +68,7 @@ export async function deleteAccount(actor: Actor, confirm: string) {
       await emit(tx, { orgId, actorId: me.id, type: 'member.left', data: { accountId: me.id, name: 'Deleted user', unassigned } });
     }
 
-    for (const table of ['sessions', 'api_keys', 'push_devices', 'email_prefs', 'email_sends', 'digest_cursors', 'oauth_codes', 'notifications'])
+    for (const table of ['sessions', 'api_keys', 'push_devices', 'email_prefs', 'email_sends', 'digest_cursors', 'oauth_codes', 'notifications', 'user_blocks'])
       await tx`delete from ${tx(table)} where account_id = ${me.id}`;
     if (me.email) {
       await tx`delete from invites where email = ${me.email.toLowerCase()}`;

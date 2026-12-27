@@ -10,6 +10,7 @@
     "seed": "tsx scripts/seed.ts",
     "smoke": "tsx scripts/smoke.ts",
     "smoke:account": "tsx scripts/account-smoke.ts",
+    "smoke:moderation": "tsx scripts/moderation-smoke.ts",
     "smoke:mailer": "tsx scripts/mailer-smoke.ts",
     "smoke:email-prefs": "tsx scripts/email-prefs-smoke.ts",
     "smoke:scheduler": "tsx scripts/mailscheduler-smoke.ts",
