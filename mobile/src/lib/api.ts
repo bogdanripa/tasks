@@ -31,6 +31,15 @@ export const isOwnUrl = (url: string) => {
   return abs === base || abs.startsWith(base + '/');
 };
 
+/** fetch() for signing in: a server that can't be reached says so, not the platform's raw error. */
+export async function reach(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new Error(`Can’t reach ${url.replace(/^https?:\/\//, '').split('/')[0]}. Check the address and your connection.`);
+  }
+}
+
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {

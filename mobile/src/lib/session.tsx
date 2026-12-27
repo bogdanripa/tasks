@@ -1,7 +1,7 @@
 import { storage } from './storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { configureApi, api, ApiError } from './api';
+import { configureApi, api, ApiError, reach } from './api';
 import { signInWithApple } from './apple';
 import { signInWithBrowser } from './auth';
 import { disablePush, refreshPush, setBadge } from './push';
@@ -31,7 +31,7 @@ export const normalizeServer = (s: string) => {
 
 /** A pasted key is stored only if the server accepts it. */
 async function checkKey(server: string, key: string) {
-  const res = await fetch(`${server}/api/me`, { headers: { authorization: `Bearer ${key}`, accept: 'application/json' } });
+  const res = await reach(`${server}/api/me`, { headers: { authorization: `Bearer ${key}`, accept: 'application/json' } });
   if (res.status === 401) throw new Error('That key isn’t valid, or it was revoked.');
   if (!res.ok) throw new Error(`Sign-in failed (${res.status})`);
   return key;

@@ -1,5 +1,6 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
+import { reach } from './api';
 import { SignInCancelled } from './auth';
 import { randomToken } from './pkce';
 
@@ -18,7 +19,7 @@ export async function signInWithApple(server: string): Promise<string> {
   }
   // Apple gives the name only the first time someone signs in to this app.
   const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ');
-  const res = await fetch(`${server}/auth/apple`, {
+  const res = await reach(`${server}/auth/apple`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ identityToken: credential.identityToken, authorizationCode: credential.authorizationCode, nonce, name: name || undefined }),

@@ -82,6 +82,9 @@ export default function SignIn() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 secureTextEntry
+                // Not a password, so iOS shouldn't offer to save it as one.
+                textContentType="oneTimeCode"
+                autoComplete="off"
                 style={[styles.input, { backgroundColor: c.surface, borderColor: c.border, color: c.text }]}
               />
               <Button title="Sign in" kind="primary" onPress={() => go({ key })} busy={busy} disabled={!key.trim() || (custom && !server.trim())} />
