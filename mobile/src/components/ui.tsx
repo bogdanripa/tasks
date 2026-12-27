@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { radius, useColors } from '@/lib/theme';
 import type { Kind } from '@/lib/types';
 
@@ -209,3 +209,13 @@ export function FieldRow({ label, value, onPress, last, external, children }: {
 const styles = StyleSheet.create({
   badge: { borderWidth: 1, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 },
 });
+
+/** "Cancel" at the left of a modal's header. Android puts the title right after it, so it needs the gap. */
+export function HeaderCancel({ onPress }: { onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" style={Platform.OS === 'android' && { marginRight: 20 }}>
+      <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
+    </Pressable>
+  );
+}

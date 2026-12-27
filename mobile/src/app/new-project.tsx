@@ -2,8 +2,9 @@ import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { useOptionSheet } from '@/components/OptionSheet';
-import { Card, ErrorNote, FieldRow, Txt } from '@/components/ui';
+import { Card, ErrorNote, FieldRow, Txt, HeaderCancel } from '@/components/ui';
 import { api, boardHref } from '@/lib/api';
+import { useKeyboardRoom } from '@/lib/keyboard';
 import { useSession } from '@/lib/session';
 import { radius, useColors } from '@/lib/theme';
 import type { Project } from '@/lib/types';
@@ -15,6 +16,7 @@ const slugify = (name: string, suffix = '') =>
 
 /** Create a project, and the organization it belongs to when you don't have one yet. */
 export default function NewProject() {
+  const keyboardRoom = useKeyboardRoom();
   const c = useColors();
   const { me, refreshMe } = useSession();
   const sheet = useOptionSheet();
@@ -54,11 +56,7 @@ export default function NewProject() {
     <>
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
-              <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
-            </Pressable>
-          ),
+          headerLeft: () => <HeaderCancel onPress={() => router.back()} />,
           headerRight: () => (
             <Pressable onPress={create} disabled={off} hitSlop={10} accessibilityRole="button" accessibilityState={{ disabled: off }}>
               <Text style={{ color: c.accent, fontSize: 17, fontWeight: '700', opacity: off ? 0.4 : 1 }}>Create</Text>
@@ -67,7 +65,7 @@ export default function NewProject() {
         }}
       />
       {sheet.element}
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 16 + keyboardRoom, gap: 14 }} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         {mine.length > 0 && (
           <Card>
             <FieldRow

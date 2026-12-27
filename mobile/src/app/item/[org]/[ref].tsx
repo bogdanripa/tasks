@@ -34,7 +34,7 @@ export default function ItemScreen() {
   const [historyAll, setHistoryAll] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
-  const keyboard = useKeyboardRoom(scroll, scrollY);
+  const keyboardRoom = useKeyboardRoom(scroll, scrollY);
 
   if (error && !data) return <View style={{ padding: 16 }}><ErrorNote error={error} /></View>;
   if (!data) return <Loading />;
@@ -180,11 +180,10 @@ export default function ItemScreen() {
         scrollEventThrottle={100}
         onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
         contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets={keyboard.adjust}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
-        contentContainerStyle={{ padding: 16, paddingBottom: 48 + keyboard.room }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 48 + keyboardRoom }}
       >
         <View style={styles.crumbs}>
           <Pressable onPress={() => router.push(boardHref(org, project.key))} hitSlop={6}>
@@ -220,7 +219,8 @@ export default function ItemScreen() {
           />
         ) : (
           <Pressable onPress={() => { setTitleDraft(item.title); setEditing('title'); }} accessibilityHint="Tap to edit the title">
-            <Text selectable style={[styles.title, { color: c.text }]}>{item.title}</Text>
+            {/* On Android selectable text takes the tap, and the title couldn't be edited. */}
+            <Text selectable={Platform.OS === 'ios'} style={[styles.title, { color: c.text }]}>{item.title}</Text>
           </Pressable>
         )}
         <ErrorNote error={opError} />

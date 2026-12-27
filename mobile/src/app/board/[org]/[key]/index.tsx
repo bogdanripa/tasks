@@ -43,7 +43,7 @@ export default function Board() {
   const outer = useRef<ScrollViewInstance>(null);
   const outerY = useRef(0);
   const opened = useRef(false);
-  const keyboard = useKeyboardRoom(outer, outerY);
+  const keyboardRoom = useKeyboardRoom(outer, outerY);
 
   const shown = (i: Item) => (filter === 'all' || i.type === filter) && matchAssignee(i, assignee, me?.id ?? '');
   const columns = useMemo(() => {
@@ -198,8 +198,7 @@ export default function Board() {
         <ScrollView
           ref={outer}
           contentInsetAdjustmentBehavior="automatic"
-          automaticallyAdjustKeyboardInsets={keyboard.adjust}
-          contentContainerStyle={{ paddingBottom: keyboard.room }}
+          contentContainerStyle={{ paddingBottom: keyboardRoom }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           scrollEventThrottle={100}

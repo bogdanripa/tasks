@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ErrorNote, Segmented, TypeDot } from '@/components/ui';
+import { ErrorNote, HeaderCancel, Segmented, TypeDot } from '@/components/ui';
 import { api, get } from '@/lib/api';
 import { shortRef } from '@/lib/format';
+import { useKeyboardRoom } from '@/lib/keyboard';
 import { radius, useColors } from '@/lib/theme';
 import type { Item } from '@/lib/types';
 
@@ -12,6 +13,7 @@ const VERB: Record<Kind, string> = { relates: 'relates to', blocks: 'blocks', bl
 
 /** Link `from` to another item, found by search or typed as a ref. Pick the item, check the sentence, then Link. */
 export default function LinkItem() {
+  const keyboardRoom = useKeyboardRoom();
   const { from } = useLocalSearchParams<{ from: string }>();
   const c = useColors();
   const [kind, setKind] = useState<Kind>('relates');
@@ -57,11 +59,7 @@ export default function LinkItem() {
       <Stack.Screen
         options={{
           title: `Link ${shortRef(from)}`,
-          headerLeft: () => (
-            <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
-              <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
-            </Pressable>
-          ),
+          headerLeft: () => <HeaderCancel onPress={() => router.back()} />,
           headerRight: () => (
             <Pressable onPress={link} disabled={!picked || busy} hitSlop={10} accessibilityRole="button" accessibilityState={{ disabled: !picked || busy }}>
               <Text style={{ color: c.accent, fontSize: 17, fontWeight: '700', opacity: !picked || busy ? 0.4 : 1 }}>Link</Text>
@@ -71,7 +69,8 @@ export default function LinkItem() {
       />
       <FlatList
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: keyboardRoom }}
         data={results}
         keyExtractor={(i) => i.ref}
         ListHeaderComponent={
