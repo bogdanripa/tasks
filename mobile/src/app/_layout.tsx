@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { TermsGate } from '@/components/TermsGate';
 import { SessionProvider, useSession } from '@/lib/session';
 import { useColors } from '@/lib/theme';
 import { api, itemHref } from '@/lib/api';
@@ -36,6 +37,7 @@ function Root() {
     <ThemeProvider value={theme}>
       <StatusBar style="auto" />
       {signedIn && <OpenTapped />}
+      {signedIn && <TermsGate />}
       <Stack screenOptions={{ headerTintColor: c.accent, headerTitleStyle: { color: c.text }, contentStyle: { backgroundColor: c.bg }, headerBackButtonDisplayMode: 'minimal' }}>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="index" options={{ headerShown: false }} />

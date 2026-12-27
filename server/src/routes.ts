@@ -16,6 +16,7 @@ import * as connectors from './connectors.js';
 import * as values from './projectValues.js';
 import * as alerts from './alerts.js';
 import * as push from './push.js';
+import * as moderation from './moderation.js';
 import * as invites from './invites.js';
 import { watchdogTick } from './watchdog.js';
 import { emailRoutes } from './emailPrefs.js';
@@ -31,9 +32,12 @@ export function apiRoutes(app: FastifyInstance) {
   // ---- you ----
   route(app, 'GET', '/api/me', { section: 'You', summary: 'your account, organizations and unread count', agent: true }, async (req) => {
     const actor = await requireActor(req);
-    const [me] = await sql`select id, kind, name, email, avatar_url, timezone from accounts where id = ${actor.id}`;
+    const [me] = await sql`select id, kind, name, email, avatar_url, timezone, terms_version from accounts where id = ${actor.id}`;
     const [{ n }] = await sql`select count(*)::int as n from notifications where account_id = ${actor.id} and read_at is null`;
-    return { ...me, orgs: await d.listOrgs(actor), unread: n };
+    const { termsVersion, ...rest } = me;
+    // Agents have nobody to ask; the person who made them accepted.
+    const termsAccepted = me.kind === 'agent' || termsVersion === moderation.TERMS_VERSION;
+    return { ...rest, termsAccepted, orgs: await d.listOrgs(actor), unread: n };
   });
   route(app, 'GET', '/api/me/deletion', {
     section: 'You',
@@ -44,6 +48,29 @@ export function apiRoutes(app: FastifyInstance) {
     summary: 'delete your account for good (people only); what you wrote in shared organizations stays, signed "Deleted user"',
     body: z.object({ confirm: z.literal('DELETE') }),
   }, async (req, { body }) => deleteAccount(await requireActor(req), body.confirm));
+  route(app, 'POST', '/api/me/terms', { section: 'You', summary: 'accept the current terms of use (people only)' }, async (req) =>
+    moderation.acceptTerms(await requireActor(req)),
+  );
+  route(app, 'GET', '/api/me/blocks', { section: 'You', summary: 'who you’ve blocked' }, async (req) => moderation.listBlocks(await requireActor(req)));
+  route(app, 'PUT', '/api/me/blocks/:id', {
+    section: 'You',
+    summary: 'block a member: no notifications or emails from them, their comments are folded, and they can’t add you to organizations',
+  }, async (req) => moderation.block(await requireActor(req), req.params.id));
+  route(app, 'DELETE', '/api/me/blocks/:id', { section: 'You', summary: 'unblock someone' }, async (req) =>
+    moderation.unblock(await requireActor(req), req.params.id),
+  );
+  route(app, 'POST', '/api/reports', {
+    section: 'You',
+    summary: 'report an item, a comment or a member to the people who run this server',
+    body: z.object({
+      kind: z.enum(['item', 'comment', 'person']),
+      ref: z.string().max(60).optional().describe('the item, for kind item'),
+      commentId: z.string().uuid().optional().describe('for kind comment'),
+      accountId: z.string().uuid().optional().describe('for kind person'),
+      reason: z.enum(moderation.REASONS),
+      details: z.string().max(2000).optional(),
+    }),
+  }, async (req, { body }) => moderation.report(await requireActor(req), body));
   route(app, 'GET', '/api/me/work', { section: 'You', summary: 'open items assigned to you', agent: true }, async (req) => {
     const actor = await requireActor(req);
     return d.assignedTo(actor, actor.id);

@@ -43,6 +43,7 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
           </form>
         )}
         <ErrorNote error={error} />
+        <p className="muted small">By signing in you agree to the <a href="/terms/">terms of use</a> and have read the <a href="/privacy/">privacy policy</a>.</p>
         <p className="muted small">Agents don’t sign in here — they use an API key with the MCP endpoint.</p>
       </div>
     </div>

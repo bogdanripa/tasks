@@ -14,9 +14,10 @@ import { linkVerb, shortRef, timeAgo } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
 import { attachImage } from '@/lib/images';
 import { useKeyboardRoom } from '@/lib/keyboard';
+import { moderate, moderationOptions } from '@/lib/moderation';
 import { useSession } from '@/lib/session';
 import { radius, useColors } from '@/lib/theme';
-import type { Item, ItemDetail, Link, Member } from '@/lib/types';
+import type { Comment, Item, ItemDetail, Link, Member } from '@/lib/types';
 
 const HISTORY_PAGE = 8;
 
@@ -35,6 +36,7 @@ export default function ItemScreen() {
   const scroll = useRef<ScrollViewInstance>(null);
   const scrollY = useRef(0);
   const keyboardRoom = useKeyboardRoom(scroll, scrollY);
+  const [unfolded, setUnfolded] = useState<string[]>([]); // comments from blocked people, opened anyway
 
   if (error && !data) return <View style={{ padding: 16 }}><ErrorNote error={error} /></View>;
   if (!data) return <Loading />;
@@ -96,15 +98,19 @@ export default function ItemScreen() {
 
   const menu = async () => {
     const canDelete = item.createdBy === me?.id || admin;
+    const content = { label: item.type, body: { kind: 'item' as const, ref: fullRef } };
+    const author = item.createdBy && item.createdBy !== me?.id && item.creatorName ? { id: item.createdBy, name: item.creatorName } : null;
     const v = await sheet.open({
       title: shortRef(item.ref),
       options: [
         ...(item.startsAt && !item.working && !item.done ? [{ value: 'start', label: 'Start now', hint: `Send waiting updates to ${item.assigneeName ?? 'the agent'} without waiting` }] : []),
         ...(item.workingRun ? [{ value: 'run', label: 'Watch the run', hint: 'Opens the live transcript on the web' }] : []),
         { value: 'web', label: 'Open on the web' },
+        ...(author ? moderationOptions(content, author, item.creatorBlocked) : []),
         ...(canDelete ? [{ value: 'delete', label: `Delete ${item.type}`, destructive: true }] : []),
       ],
     });
+    if (author) await moderate(v, sheet, content, author, reload);
     if (v === 'start') {
       try {
         await api('POST', `/api/start-now/${fullRef}`);
@@ -133,6 +139,12 @@ export default function ItemScreen() {
         },
       ]);
     }
+  };
+
+  const commentMenu = async (cm: Comment) => {
+    const content = { label: 'comment', body: { kind: 'comment' as const, commentId: cm.id } };
+    const author = { id: cm.authorId, name: cm.authorName };
+    moderate(await sheet.open({ title: `Comment by ${cm.authorName}`, options: moderationOptions(content, author, cm.authorBlocked) }), sheet, content, author, reload);
   };
 
   const removeLink = (l: Link) =>
@@ -314,8 +326,20 @@ export default function ItemScreen() {
                   <Text style={{ color: c.text, fontWeight: '600' }}>{cm.authorName}</Text>
                   <KindBadge kind={cm.authorKind} />
                   <Text style={{ color: c.muted, fontSize: 13 }}>· {timeAgo(cm.createdAt)}</Text>
+                  <View style={{ flex: 1 }} />
+                  {cm.authorId !== me?.id && (
+                    <Pressable onPress={() => commentMenu(cm)} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Report or block, comment by ${cm.authorName}`}>
+                      <Text style={{ color: c.muted, fontSize: 15 }}>•••</Text>
+                    </Pressable>
+                  )}
                 </View>
-                <Markdown size={15}>{cm.body}</Markdown>
+                {cm.authorBlocked && !unfolded.includes(cm.id) ? (
+                  <Pressable onPress={() => setUnfolded([...unfolded, cm.id])} hitSlop={6} accessibilityRole="button">
+                    <Text style={{ color: c.muted, fontSize: 14 }}>You blocked {cm.authorName}. <Text style={{ color: c.accent }}>Show the comment</Text></Text>
+                  </Pressable>
+                ) : (
+                  <Markdown size={15}>{cm.body}</Markdown>
+                )}
               </View>
             </View>
           ))}
