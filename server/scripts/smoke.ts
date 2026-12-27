@@ -999,7 +999,12 @@ console.log('✓ delete: people only, an issue takes its tasks, blocked work is 
   const reg = await (await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Claude', redirect_uris: [redirect] }) })).json();
   assert.match(reg.client_id, /^mcp_/);
   assert.equal((await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: ['http://evil.example/cb'] }) })).status, 400, 'plain http only on localhost');
-  const verifier = randomBytes(32).toString('base64url');
+  assert.equal((await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: ['javascript://x'] }) })).status, 400, 'no arbitrary schemes');
+  const appReg = await (await fetch(`${BASE}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Mustered for iOS', redirect_uris: ['mustered://oauth'] }) })).json();
+  assert.match(appReg.client_id, /^mcp_/, 'the mobile app registers with its own scheme');
+  const appConsent = await fetch(`${BASE}/oauth/authorize?${new URLSearchParams({ client_id: appReg.client_id, response_type: 'code', state: 's', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' })}`, { headers: { cookie } });
+  assert.match(await appConsent.text(), /go back to <b>the Mustered app<\/b>/);
+  const verifier =randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   const q = new URLSearchParams({ client_id: reg.client_id, redirect_uri: redirect, response_type: 'code', state: 'st8', code_challenge: challenge, code_challenge_method: 'S256' });
   const signedOut = await fetch(`${BASE}/oauth/authorize?${q}`, { redirect: 'manual' });
@@ -1157,6 +1162,48 @@ await api('PUT', '/api/me/alerts/telegram', { telegram: null });
 tg.close();
 console.log('✓ alerts: Telegram test message, watchdog escalations and agents’ questions');
 
+// ---- Push: the iOS app's devices get what's in the inbox (or only what needs the person) ----
+const pushes: any[] = [];
+const expo = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    const msgs = JSON.parse(body);
+    pushes.push(...msgs);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ data: msgs.map((m: any) => (/Gone/.test(m.to) ? { status: 'error', details: { error: 'DeviceNotRegistered' } } : { status: 'ok', id: 'x' })) }));
+  });
+});
+await new Promise<void>((r) => expo.listen(4565, r));
+await assert.rejects(api('POST', '/api/me/push-devices', { token: 'not-a-push-token' }), /Expo push token/);
+await assert.rejects(api('POST', '/api/me/push-devices', { token: 'ExponentPushToken[agentsNever1]' }, house.key.key), /Only people/);
+await api('POST', '/api/me/push-devices', { token: 'ExponentPushToken[phoneOne1234]', name: 'iPhone' });
+await api('POST', '/api/me/push-devices', { token: 'ExponentPushToken[phoneGone1234]' });
+const waitPush = async (pred: (m: any) => boolean) => {
+  for (let i = 0; i < 80 && !pushes.some(pred); i++) await new Promise((r) => setTimeout(r, 100));
+  return pushes.find(pred);
+};
+const pushed = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'task', parent: askerItem.ref, title: 'Push me', assignee: meNow.id }, house.key.key);
+const p1 = await waitPush((m) => m.data?.ref === pushed.ref && m.to.includes('phoneOne'));
+assert.ok(p1, 'an agent handing you work buzzes your phone');
+assert.match(p1.title, /Push me/);
+assert.match(p1.body, /assigned you/);
+assert.equal(p1.priority, 'high');
+assert.ok(p1.badge >= 1, 'with the unread count as the badge');
+for (let i = 0; i < 40 && (await api('GET', '/api/me/push-devices')).length > 1; i++) await new Promise((r) => setTimeout(r, 100));
+assert.equal((await api('GET', '/api/me/push-devices')).length, 1, 'a device Expo says is gone is dropped');
+await api('PATCH', '/api/me/push-devices', { token: 'ExponentPushToken[phoneOne1234]', scope: 'needs_me' });
+await api('POST', `/api/comments/${pushed.ref}`, { body: 'a **note**' }, house.key.key);
+await new Promise((r) => setTimeout(r, 1500));
+assert.ok(!pushes.some((m) => m.data?.reason === 'commented' && m.data?.ref === pushed.ref), '"only what needs me" skips comments');
+await api('PATCH', '/api/me/push-devices', { token: 'ExponentPushToken[phoneOne1234]', scope: 'all' });
+await api('POST', `/api/comments/${pushed.ref}`, { body: 'another **note**' }, house.key.key);
+assert.match((await waitPush((m) => m.data?.reason === 'commented' && m.data?.ref === pushed.ref)).body, /: another note$/, 'comments arrive as plain text');
+await api('DELETE', '/api/me/push-devices', { token: 'ExponentPushToken[phoneOne1234]' });
+assert.equal((await api('GET', '/api/me/push-devices')).length, 0);
+expo.close();
+console.log('✓ push: devices register, agents’ hand-offs and comments reach the phone, scopes and dead devices handled');
+
 // Switching to a routine turns the in-house runtime off.
 await api('PATCH', `/api/agents/${house.agent.id}`, { routineUrl: `http://localhost:4556/v1/claude_code/routines/trig_${run}/fire`, routineToken: 'sk-ant-oat01-test-token' });
 assert.equal((await api('GET', `/api/agents/${house.agent.id}`)).agent.runtime, null);
@@ -1313,12 +1360,32 @@ console.log('✓ project settings: columns rename/swap/add, removal guarded, don
 
 // ---- Members and agents: rename, delete (deactivate), remove people, cancel invites ----
 const aliceCookie = cookie;
-await api('POST', `/api/orgs/${org}/invites`, { email: `bob-${run}@example.com` });
-await api('POST', `/api/orgs/${org}/invites`, { email: `carol-${run}@example.com` });
+const bobInvite = await api('POST', `/api/orgs/${org}/invites`, { email: `Bob-${run}@Example.com` });
+assert.equal(bobInvite.status, 'invited');
+assert.equal(bobInvite.email, `bob-${run}@example.com`, 'addresses are lowercased');
+const bobToken = bobInvite.link.split('/invite/')[1];
+const carolInvites = await api('POST', `/api/orgs/${org}/invites`, { emails: [`carol-${run}@example.com`, `dave-${run}@example.com`], role: 'member' });
+assert.deepEqual(carolInvites.results.map((r: any) => r.status), ['invited', 'member'], 'several at once; members are reported, not re-invited');
+const carolToken = carolInvites.results[0].link.split('/invite/')[1];
+await assert.rejects(api('POST', `/api/orgs/${org}/invites`, { email: 'not-an-email' }), /isn’t an email address/);
 cookie = '';
+const bobPage = await api('GET', `/api/invites/${bobToken}`); // no sign-in needed
+assert.equal(bobPage.status, 'pending');
+assert.equal(bobPage.email, `bob-${run}@example.com`);
+assert.equal(bobPage.inviter, 'Alice');
+assert.equal((await api('GET', '/api/invites/nonsense')).status, 'unknown');
+cookie = aliceCookie;
+const resent = await api('POST', `/api/orgs/${org}/invites/${encodeURIComponent(`bob-${run}@example.com`)}/resend`);
+assert.notEqual(resent.link, bobInvite.link, 'resending makes a new link');
+cookie = '';
+assert.equal((await api('GET', `/api/invites/${bobToken}`)).status, 'unknown', 'and the old one stops working');
+const bobToken2 = resent.link.split('/invite/')[1];
 const bob = await api('POST', '/auth/dev', { email: `bob-${run}@example.com`, name: `Bob ${run}` }).then(() => api('GET', '/api/me'));
 const bobCookie = cookie;
+assert.equal((await api('GET', `/api/invites/${bobToken2}`)).status, 'accepted', 'signing in as the invited address accepts it');
+assert.ok((await api('GET', '/api/me')).orgs.some((o: any) => o.slug === org));
 cookie = aliceCookie;
+assert.ok(!(await api('GET', `/api/orgs/${org}`)).invites.some((i: any) => i.email.startsWith('bob')), 'accepted invites leave the pending list');
 const bobTask = await api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title: 'Bob owns this', assignee: bob.id });
 cookie = bobCookie;
 const aliceId = (await api('GET', `/api/orgs/${org}`)).members.find((m: any) => m.role === 'owner').id;
@@ -1327,6 +1394,7 @@ cookie = aliceCookie;
 await assert.rejects(api('DELETE', `/api/orgs/${org}/members/${aliceId}`), /at least one owner/);
 await api('DELETE', `/api/orgs/${org}/invites/carol-${run}@example.com`);
 assert.ok(!(await api('GET', `/api/orgs/${org}`)).invites.some((i: any) => i.email.startsWith('carol')));
+assert.equal((await api('GET', `/api/invites/${carolToken}`)).status, 'unknown', 'a canceled invite’s link stops working');
 const removed = await api('DELETE', `/api/orgs/${org}/members/${bob.id}`);
 assert.equal(removed.unassigned, 1);
 const bobTaskAfter = await api('GET', `/api/items/${bobTask.ref}`);

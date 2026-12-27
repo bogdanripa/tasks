@@ -15,15 +15,28 @@ const CODE_MINUTES = 10;
 const b64url = (buf: Buffer) => buf.toString('base64url');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** Where clients may send people back to: https anywhere, or http on this machine (desktop and CLI clients). */
+/**
+ * Custom URL schemes of Mustered's own mobile app (RFC 8252 private-use schemes): mustered:// in the built app,
+ * exp:// / exps:// while it runs in Expo Go during development. PKCE is what keeps an intercepted code useless.
+ */
+const APP_SCHEMES = ['mustered:', 'exp:', 'exps:'];
+
+/** Where clients may send people back to: https anywhere, http on this machine (desktop and CLI clients), or the mobile app. */
 function allowedRedirect(uri: string) {
   try {
     const u = new URL(uri);
     if (u.hash) return false;
-    return u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname));
+    return u.protocol === 'https:' || APP_SCHEMES.includes(u.protocol) ||
+      (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname));
   } catch {
     return false;
   }
+}
+
+/** How the consent page names where the person goes next. */
+function destination(redirect: string) {
+  const u = new URL(redirect);
+  return APP_SCHEMES.includes(u.protocol) ? 'the Mustered app' : u.host;
 }
 
 function oauthError(reply: FastifyReply, status: number, error: string, description: string) {
@@ -68,7 +81,7 @@ export function oauthRoutes(app: FastifyInstance) {
   app.post<{ Body: { client_name?: string; redirect_uris?: string[] } }>('/oauth/register', async (req, reply) => {
     const uris = Array.isArray(req.body?.redirect_uris) ? req.body.redirect_uris.map(String) : [];
     if (!uris.length || uris.length > 10 || !uris.every(allowedRedirect)) {
-      return oauthError(reply, 400, 'invalid_redirect_uri', 'redirect_uris must be https URLs (or http on localhost)');
+      return oauthError(reply, 400, 'invalid_redirect_uri', 'redirect_uris must be https URLs (or http on localhost, or the Mustered app)');
     }
     const name = String(req.body?.client_name ?? 'An MCP client').slice(0, 80).trim() || 'An MCP client';
     const id = `mcp_${b64url(randomBytes(18))}`;
@@ -120,7 +133,7 @@ export function oauthRoutes(app: FastifyInstance) {
       return reply.redirect(`/auth/google?next=${encodeURIComponent(req.url)}`);
     }
 
-    const host = new URL(redirect).host;
+    const host = destination(redirect);
     const hidden = Object.entries({ ...q, redirect_uri: redirect })
       .filter(([, v]) => v !== undefined)
       .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(String(v))}">`)

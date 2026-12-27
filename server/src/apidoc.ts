@@ -28,6 +28,7 @@ const PARAMS: Record<string, string> = {
   ref: 'item reference org/KEY-N (or KEY-N when unambiguous)',
   id: 'id',
   email: 'email address',
+  token: 'the token from an invite link',
 };
 
 /** Must run before routes are added. Records every /api route, documented or not. */

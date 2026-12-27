@@ -17,6 +17,7 @@ import AgentPage from './pages/Agent';
 import OrgSettings from './pages/OrgSettings';
 import ProjectSettings from './pages/ProjectSettings';
 import RunPage from './pages/Run';
+import InvitePage from './pages/Invite';
 
 type Session = { me: Me; refreshMe: () => Promise<void> };
 const SessionContext = createContext<Session>(null!);
@@ -25,6 +26,7 @@ export const useSession = () => useContext(SessionContext);
 export const useOrgName = (slug?: string) => useSession().me.orgs.find((o) => o.slug === slug)?.name ?? slug ?? '';
 
 export default function App() {
+  const location = useLocation();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const refreshMe = async () => {
     try {
@@ -49,6 +51,13 @@ export default function App() {
   }, [needsZone]);
 
   if (me === undefined) return <div className="center muted">Loading…</div>;
+  // An invite link works signed in or out: it gets the person signed in with the invited account.
+  if (location.pathname.startsWith('/invite/'))
+    return (
+      <Routes>
+        <Route path="/invite/:token" element={<InvitePage me={me} refreshMe={refreshMe} />} />
+      </Routes>
+    );
   if (me === null) return <Login onSignedIn={refreshMe} />;
 
   return (

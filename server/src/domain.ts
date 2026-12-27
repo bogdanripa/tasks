@@ -133,7 +133,7 @@ export async function recordEvent(e: EventInput) {
   return mutate((tx) => emit(tx, e));
 }
 
-async function emit(tx: Db, e: EventInput): Promise<number> {
+export async function emit(tx: Db, e: EventInput): Promise<number> {
   const [row] = await tx`
     insert into events (org_id, project_id, item_id, actor_id, type, data)
     values (${e.orgId}, ${e.projectId ?? null}, ${e.itemId ?? null}, ${e.actorId}, ${e.type}, ${tx.json(e.data ?? {})})
@@ -160,21 +160,28 @@ async function notify(tx: Db, accountId: string | null | undefined, eventId: num
   // Tasks added under an issue are news for its owner, not work: it's woken when they're all done.
   const wakes = !(reason === 'commented' && actor.kind === 'agent') && reason !== 'task_added';
   const [row] = await tx`
-    insert into notifications (account_id, event_id, item_id, reason, delivery_status, next_attempt_at)
+    insert into notifications (account_id, event_id, item_id, reason, delivery_status, next_attempt_at, push_at)
     select a.id, ${eventId}, ${itemId}, ${reason},
            case when (${wakes} and (a.routine_url is not null or a.webhook_url is not null or a.runtime_provider_id is not null))
                   or (${alert} and a.kind = 'human' and a.telegram_chat_id is not null) then 'pending' end,
            case when (${wakes} and (a.routine_url is not null or a.webhook_url is not null or a.runtime_provider_id is not null))
-                  or (${alert} and a.kind = 'human' and a.telegram_chat_id is not null) then now() + ${quiet}::interval end
+                  or (${alert} and a.kind = 'human' and a.telegram_chat_id is not null) then now() + ${quiet}::interval end,
+           -- People with the mobile app get a push once the item has been quiet (see push.ts).
+           case when a.kind = 'human' and exists (select 1 from push_devices pd where pd.account_id = a.id) then now() + ${quiet}::interval end
     from accounts a
-    where a.id = ${accountId}
+    where a.id = ${accountId} and (a.kind = 'agent' or a.deactivated_at is null) -- not people who deleted their account
       and not exists (select 1 from notifications n where n.account_id = a.id and n.event_id = ${eventId} and n.item_id is not distinct from ${itemId})
-    returning delivery_status`;
+    returning delivery_status, push_at`;
   // Quiet period restarts on every change: pushes for this item wait until nobody has touched it for a while.
   if (row?.deliveryStatus === 'pending' && itemId) {
     await tx`
       update notifications set next_attempt_at = greatest(next_attempt_at, now() + ${quiet}::interval)
       where account_id = ${accountId} and item_id = ${itemId} and delivery_status = 'pending'`;
+  }
+  if (row?.pushAt && itemId) {
+    await tx`
+      update notifications set push_at = greatest(push_at, now() + ${quiet}::interval)
+      where account_id = ${accountId} and item_id = ${itemId} and push_at is not null and pushed_at is null`;
   }
 }
 
@@ -410,7 +417,7 @@ export async function orgDetail(actor: Actor, slug: string) {
         ) t
       ) w on a.kind = 'human'
       where m.org_id = ${org.id} order by a.kind desc, a.name`,
-    org.role === 'member' ? [] : sql`select email, role, created_at from invites where org_id = ${org.id} order by created_at`,
+    org.role === 'member' ? [] : sql`select email, role, created_at, sent_at from invites where org_id = ${org.id} and accepted_at is null order by created_at`,
   ]);
   // Runs unconditionally for every member; a human account has no agent_runs/relevant notifications rows, so
   // both lateral subqueries return null/0 for them and activeRun/queuedUpdates are simply unused on those rows.
@@ -443,16 +450,19 @@ export async function deleteOrg(actor: Actor, slug: string, confirm: string) {
   if (confirm !== org.slug) throw badRequest(`Type the organization slug "${org.slug}" to confirm`);
   // Explicit order: the org's agents are referenced (created_by, actor_id, author_id) by rows that a
   // single cascading delete would only reach after the agents themselves, failing the FK check.
-  await mutate(async (tx) => {
-    await tx`delete from projects where org_id = ${org.id}`;
-    await tx`delete from events where org_id = ${org.id}`;
-    await tx`delete from orgs where id = ${org.id}`;
-  });
+  await mutate((tx) => eraseOrg(tx, org.id));
+}
+
+/** The deletion itself, also used when the only person in an organization deletes their account. */
+export async function eraseOrg(tx: Db, orgId: string) {
+  await tx`delete from projects where org_id = ${orgId}`;
+  await tx`delete from events where org_id = ${orgId}`;
+  await tx`delete from orgs where id = ${orgId}`;
 }
 
 /** Unassign everything open that `accountId` holds in the org, recording it in each item's history. */
 /** Call after the member lost their membership, so routing doesn't hand the work straight back. */
-async function unassignAll(tx: Db, actor: Actor, orgId: string, accountId: string, name: string) {
+export async function unassignAll(tx: Db, actor: Actor, orgId: string, accountId: string, name: string) {
   const items = await tx`
     update items i set assignee_id = null, updated_at = now()
     from projects p
@@ -516,25 +526,8 @@ export async function removeMember(actor: Actor, slug: string, accountId: string
 
 export async function cancelInvite(actor: Actor, slug: string, email: string) {
   const org = await resolveOrg(actor, slug, true);
-  const rows = await sql`delete from invites where org_id = ${org.id} and email = ${email.toLowerCase()} returning email`;
+  const rows = await sql`delete from invites where org_id = ${org.id} and email = ${email.toLowerCase()} and accepted_at is null returning email`;
   if (!rows.length) throw notFound('Invite');
-}
-
-export async function inviteMember(actor: Actor, slug: string, email: string, role: 'admin' | 'member') {
-  const org = await resolveOrg(actor, slug, true);
-  email = email.trim().toLowerCase();
-  return mutate(async (tx) => {
-    const [existing] = await tx`select id from accounts where lower(email) = ${email} and kind = 'human'`;
-    if (existing) {
-      await tx`insert into memberships (org_id, account_id, role) values (${org.id}, ${existing.id}, ${role}) on conflict do nothing`;
-      await emit(tx, { orgId: org.id, actorId: actor.id, type: 'member.added', data: { email, role } });
-      return { added: true };
-    }
-    await tx`
-      insert into invites (org_id, email, role, invited_by) values (${org.id}, ${email}, ${role}, ${actor.id})
-      on conflict (org_id, email) do update set role = excluded.role`;
-    return { invited: true };
-  });
 }
 
 function checkWebhook(url: string | null | undefined) {

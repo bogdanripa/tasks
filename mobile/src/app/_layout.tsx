@@ -1,0 +1,72 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef } from 'react';
+import { useColorScheme } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SessionProvider, useSession } from '@/lib/session';
+import { useColors } from '@/lib/theme';
+import { api, itemHref } from '@/lib/api';
+import { clearTapped, useTapped } from '@/lib/push';
+
+SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SessionProvider>
+        <Root />
+      </SessionProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function Root() {
+  const { ready, signedIn } = useSession();
+  const scheme = useColorScheme();
+  const c = useColors();
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
+  if (!ready) return null;
+
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const theme = { ...base, colors: { ...base.colors, primary: c.accent, background: c.bg, card: c.surface, text: c.text, border: c.border } };
+  return (
+    <ThemeProvider value={theme}>
+      <StatusBar style="auto" />
+      {signedIn && <OpenTapped />}
+      <Stack screenOptions={{ headerTintColor: c.accent, headerTitleStyle: { color: c.text }, contentStyle: { backgroundColor: c.bg }, headerBackButtonDisplayMode: 'minimal' }}>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="board/[org]/[key]/index" options={{ title: '' }} />
+          <Stack.Screen name="board/[org]/[key]/timeline" options={{ title: 'Timeline' }} />
+          <Stack.Screen name="item/[org]/[ref]" options={{ title: '' }} />
+          <Stack.Screen name="new-item" options={{ presentation: 'modal', title: 'New issue' }} />
+          <Stack.Screen name="new-project" options={{ presentation: 'modal', title: 'New project' }} />
+          <Stack.Screen name="link-item" options={{ presentation: 'modal', title: 'Link to another item' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+        </Stack.Protected>
+      </Stack>
+    </ThemeProvider>
+  );
+}
+
+/** A tapped push notification opens its item and marks it read. */
+function OpenTapped() {
+  const tapped = useTapped();
+  const router = useRouter();
+  const { refreshMe } = useSession();
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tapped || handled.current === tapped.key) return;
+    handled.current = tapped.key;
+    clearTapped();
+    if (tapped.notificationId) api('POST', '/api/inbox/read', { ids: [Number(tapped.notificationId)] }).then(refreshMe, () => {});
+    router.push(tapped.ref ? (itemHref(tapped.ref) as never) : ('/inbox' as never));
+  }, [tapped, router, refreshMe]);
+  return null;
+}

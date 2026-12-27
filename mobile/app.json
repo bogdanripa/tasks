@@ -1,0 +1,78 @@
+{
+  "expo": {
+    "name": "Mustered",
+    "slug": "mustered",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "mustered",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#fcf8ee",
+    "ios": {
+      "bundleIdentifier": "dev.mustered.app",
+      "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "usesAppleSignIn": true
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      "expo-image",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#F5B301",
+          "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Mustered attaches the photos you pick to comments and descriptions.",
+          "cameraPermission": "Mustered attaches the photos you take to comments and descriptions.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#fcf8ee",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96,
+          "dark": {
+            "backgroundColor": "#14110a",
+            "image": "./assets/images/splash-icon.png"
+          }
+        }
+      ],
+      "expo-font",
+      "expo-apple-authentication"
+    ],
+    "web": {
+      "output": "single",
+      "bundler": "metro"
+    },
+    "android": {
+      "package": "dev.mustered.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "monochromeImage": "./assets/images/monochrome-icon.png",
+        "backgroundColor": "#F5B301"
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    }
+  }
+}

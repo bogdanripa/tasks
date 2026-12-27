@@ -4,6 +4,7 @@ import { sql } from './db.js';
 import { mintApiKey, requireActor } from './auth.js';
 import { badRequest, notFound } from './errors.js';
 import * as d from './domain.js';
+import { deleteAccount, deletionPlan } from './account.js';
 import { config } from './config.js';
 import { endRunById, routineInstructions } from './routine.js';
 import { PIPELINE_TEMPLATE } from './starter.js';
@@ -14,6 +15,8 @@ import * as github from './github.js';
 import * as connectors from './connectors.js';
 import * as values from './projectValues.js';
 import * as alerts from './alerts.js';
+import * as push from './push.js';
+import * as invites from './invites.js';
 import { watchdogTick } from './watchdog.js';
 import { emailRoutes } from './emailPrefs.js';
 
@@ -32,6 +35,15 @@ export function apiRoutes(app: FastifyInstance) {
     const [{ n }] = await sql`select count(*)::int as n from notifications where account_id = ${actor.id} and read_at is null`;
     return { ...me, orgs: await d.listOrgs(actor), unread: n };
   });
+  route(app, 'GET', '/api/me/deletion', {
+    section: 'You',
+    summary: 'what deleting your account would do: organizations deleted with it, and who takes over the others',
+  }, async (req) => deletionPlan(await requireActor(req)));
+  route(app, 'DELETE', '/api/me', {
+    section: 'You',
+    summary: 'delete your account for good (people only); what you wrote in shared organizations stays, signed "Deleted user"',
+    body: z.object({ confirm: z.literal('DELETE') }),
+  }, async (req, { body }) => deleteAccount(await requireActor(req), body.confirm));
   route(app, 'GET', '/api/me/work', { section: 'You', summary: 'open items assigned to you', agent: true }, async (req) => {
     const actor = await requireActor(req);
     return d.assignedTo(actor, actor.id);
@@ -100,9 +112,28 @@ export function apiRoutes(app: FastifyInstance) {
   });
   route(app, 'POST', '/api/orgs/:org/invites', {
     section: 'Organizations',
-    summary: 'invite a person by Google account email (admins); they join on next sign-in',
-    body: z.object({ email: z.email(), role: z.enum(['admin', 'member']).default('member') }),
-  }, async (req, { body }) => d.inviteMember(await requireActor(req), req.params.org, body.email, body.role));
+    summary: 'invite people by Google account email (admins): emails them a link, and returns it to share; anyone who already has an account is added right away',
+    body: z.object({
+      email: z.string().min(3).max(320).optional().describe('one address'),
+      emails: z.array(z.string().min(3).max(320)).min(1).max(50).optional().describe('or several'),
+      role: z.enum(['admin', 'member']).default('member'),
+    }),
+  }, async (req, { body }) => {
+    const actor = await requireActor(req);
+    const list = [...new Set([...(body.emails ?? []), ...(body.email ? [body.email] : [])].map((e) => e.trim().toLowerCase()).filter(Boolean))];
+    if (!list.length) throw badRequest('Give an email address');
+    const results = [];
+    for (const email of list) results.push(await invites.inviteMember(actor, req.params.org, email, body.role));
+    return body.emails ? { results } : results[0];
+  });
+  route(app, 'POST', '/api/orgs/:org/invites/:email/resend', {
+    section: 'Organizations',
+    summary: 'send a pending invite again, with a new link (the old link stops working) (admins)',
+  }, async (req) => invites.resendInvite(await requireActor(req), req.params.org, decodeURIComponent(req.params.email)));
+  route(app, 'GET', '/api/invites/:token', {
+    section: 'Organizations',
+    summary: 'what an invite link is for (no sign-in needed): the organization, who sent it and the invited email',
+  }, async (req) => invites.getInvite(req.params.token));
   route(app, 'DELETE', '/api/orgs/:org/invites/:email', { section: 'Organizations', summary: 'cancel a pending invite (admins)' }, async (req) => {
     await d.cancelInvite(await requireActor(req), req.params.org, req.params.email);
     return { ok: true };
@@ -173,6 +204,32 @@ export function apiRoutes(app: FastifyInstance) {
     summary: 'send your alerts to a Telegram chat through your bot (sends a test message first); {"telegram": null} turns it off',
     body: z.object({ telegram: z.object({ botToken: z.string().min(20).max(200), chatId: z.string().min(1).max(64) }).nullable() }),
   }, async (req, { body }) => alerts.setTelegram(await requireActor(req), body.telegram));
+
+  // ---- push notifications (the mobile app) ----
+  const scope = z.enum(['all', 'needs_me']).describe('all: everything in your inbox; needs_me: only what needs you');
+  route(app, 'GET', '/api/me/push-devices', { section: 'You', summary: 'the phones that get your push notifications' }, async (req) =>
+    push.listDevices(await requireActor(req)),
+  );
+  route(app, 'POST', '/api/me/push-devices', {
+    section: 'You',
+    summary: 'register this phone for push notifications (an Expo push token from the Mustered app); registering again refreshes it',
+    body: z.object({
+      token: z.string().min(10).max(300),
+      platform: z.enum(['ios', 'android']).optional(),
+      name: z.string().max(100).optional(),
+      scope: scope.optional(),
+    }),
+  }, async (req, { body }) => push.registerDevice(await requireActor(req), body));
+  route(app, 'PATCH', '/api/me/push-devices', {
+    section: 'You',
+    summary: 'choose what this phone is pushed',
+    body: z.object({ token: z.string().min(10).max(300), scope }),
+  }, async (req, { body }) => push.setScope(await requireActor(req), body.token, body.scope));
+  route(app, 'DELETE', '/api/me/push-devices', {
+    section: 'You',
+    summary: 'stop push notifications to a phone, by its token (from the phone) or id (from anywhere)',
+    body: z.object({ token: z.string().max(300).optional(), id: z.string().uuid().optional() }),
+  }, async (req, { body }) => push.removeDevice(await requireActor(req), body));
 
   // ---- project values ----
   route(app, 'GET', '/api/projects/:org/:key/values', { section: 'Projects', summary: 'the project’s shared values (key/value notes like staging_url; any member)' }, async (req) =>
