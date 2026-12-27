@@ -55,6 +55,7 @@ export default function Settings() {
           ))}
         </ul>
       </section>
+      <BlockedSection />
       {me.kind === 'human' && <DeleteAccountSection />}
       {newKey && (
         <Modal title="New API key" onClose={() => setNewKey(null)}>
@@ -62,6 +63,35 @@ export default function Settings() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Only there once you've blocked someone. */
+function BlockedSection() {
+  const blocks = useFetch<{ id: string; name: string }[]>('/api/me/blocks');
+  if (!blocks.data?.length) return null;
+  return (
+    <section>
+      <h2>Blocked people</h2>
+      <p className="muted small">You get no notifications or emails from them, their comments are folded, and they can’t add you to organizations.</p>
+      <ul className="rows">
+        {blocks.data.map((b) => (
+          <li key={b.id}>
+            <Avatar name={b.name} size={20} />
+            <span className="grow">{b.name}</span>
+            <button
+              className="ghost small"
+              onClick={async () => {
+                await api('DELETE', `/api/me/blocks/${b.id}`, undefined, { toast: `${b.name} is unblocked` });
+                blocks.reload();
+              }}
+            >
+              Unblock
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

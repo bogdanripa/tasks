@@ -73,6 +73,12 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ]
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "34f6752e-3cc8-433b-9039-efc7899952a3"
+      }
+    },
+    "owner": "bogdanripa"
   }
 }

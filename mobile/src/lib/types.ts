@@ -11,6 +11,8 @@ export type Me = {
   orgs: Org[];
   unread: number;
   timezone?: string | null;
+  /** Missing on servers from before the terms of use. */
+  termsAccepted?: boolean;
 };
 
 export type Item = {
@@ -39,6 +41,8 @@ export type Item = {
   createdAt?: string;
   updatedAt?: string;
   createdBy?: string;
+  creatorName?: string | null;
+  creatorBlocked?: boolean;
 };
 
 export type Project = {
@@ -68,7 +72,7 @@ export type Event = {
 
 export type Link = { id: string; kind: 'triggered' | 'blocks' | 'relates'; outgoing: boolean; ref: string; title: string; status: string; done: boolean };
 
-export type Comment = { id: string; body: string; createdAt: string; authorName: string; authorKind: Kind; authorAvatar: string | null };
+export type Comment = { id: string; body: string; createdAt: string; authorId: string; authorName: string; authorKind: Kind; authorAvatar: string | null; authorBlocked?: boolean };
 
 export type ItemDetail = {
   item: Item;

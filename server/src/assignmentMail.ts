@@ -25,7 +25,8 @@ export function emailAssignment(
     let ref = itemId;
     try {
       const [who] = await sql`
-        select email from accounts where id = ${assigneeId} and kind = 'human' and email is not null and deactivated_at is null`;
+        select email from accounts where id = ${assigneeId} and kind = 'human' and email is not null and deactivated_at is null
+          and not exists (select 1 from user_blocks b where b.account_id = accounts.id and b.blocked_id = ${actor.id})`;
       if (!who) return;
       const [item] = await sql`
         select v.ref, v.type, v.title, v.body, v.org_slug, v.project_key, v.number, p.name as project_name,

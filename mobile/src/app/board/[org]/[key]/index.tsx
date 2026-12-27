@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, useWindowDimensions, View , type ScrollViewInstance } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { AssigneeChip, matchAssignee, type Assignee } from '@/components/AssigneeFilter';
 import { BoardCard } from '@/components/BoardCard';
 import { ItemRow } from '@/components/ItemRow';
@@ -12,6 +12,7 @@ import { api, serverUrl } from '@/lib/api';
 import { shortRef } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
 import { usePref } from '@/lib/prefs';
+import { useKeyboardRoom } from '@/lib/keyboard';
 import { useSession } from '@/lib/session';
 import { radius, useColors } from '@/lib/theme';
 import type { Item, Member, Project } from '@/lib/types';
@@ -42,6 +43,7 @@ export default function Board() {
   const outer = useRef<ScrollViewInstance>(null);
   const outerY = useRef(0);
   const opened = useRef(false);
+  const keyboardRoom = useKeyboardRoom(outer, outerY);
 
   const shown = (i: Item) => (filter === 'all' || i.type === filter) && matchAssignee(i, assignee, me?.id ?? '');
   const columns = useMemo(() => {
@@ -196,7 +198,7 @@ export default function Board() {
         <ScrollView
           ref={outer}
           contentInsetAdjustmentBehavior="automatic"
-          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={{ paddingBottom: keyboardRoom }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           scrollEventThrottle={100}
@@ -208,6 +210,7 @@ export default function Board() {
           <FlatList
             ref={columnsList}
             horizontal
+            keyboardShouldPersistTaps="handled" // else the first tap on "Add issue" only closes the keyboard
             onMomentumScrollEnd={(e) => {
               const i = Math.max(0, Math.min(project.columns.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
               // Paging sideways from far down a long column would land mid-way down (or past) the next one: start it at the top.
@@ -240,7 +243,7 @@ export default function Board() {
                       <Text style={{ color: c.accent }}>Show {Math.min(more, DONE_PAGE)} more <Text style={{ color: c.muted }}>({more} older)</Text></Text>
                     </Pressable>
                   )}
-                  {!last && <QuickAdd org={org} projectKey={key} status={status} onAdded={reload} />}
+                  {!last && <QuickAdd org={org} projectKey={key} status={status} onOpen={() => goTo(index)} onAdded={reload} />}
                 </View>
               );
             }}
@@ -251,7 +254,7 @@ export default function Board() {
   );
 }
 
-function QuickAdd({ org, projectKey, status, onAdded }: { org: string; projectKey: string; status: string; onAdded: () => void }) {
+function QuickAdd({ org, projectKey, status, onOpen, onAdded }: { org: string; projectKey: string; status: string; onOpen: () => void; onAdded: () => void }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -259,7 +262,7 @@ function QuickAdd({ org, projectKey, status, onAdded }: { org: string; projectKe
   const [saving, setSaving] = useState(false);
   if (!open) {
     return (
-      <Pressable onPress={() => setOpen(true)} style={styles.more} accessibilityRole="button" accessibilityLabel={`Add issue to ${status}`}>
+      <Pressable onPress={() => { setOpen(true); onOpen(); }} style={styles.more} accessibilityRole="button" accessibilityLabel={`Add issue to ${status}`}>
         <Text style={{ color: c.muted, fontSize: 15 }}>+ Add issue</Text>
       </Pressable>
     );

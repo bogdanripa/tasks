@@ -1,12 +1,13 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { memberOptions } from '@/components/ItemRow';
 import { useOptionSheet } from '@/components/OptionSheet';
-import { Avatar, Card, ErrorNote, FieldRow } from '@/components/ui';
+import { Avatar, Card, ErrorNote, FieldRow, HeaderCancel } from '@/components/ui';
 import { api, itemHref } from '@/lib/api';
 import { shortRef } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
+import { useKeyboardRoom } from '@/lib/keyboard';
 import { useColors, radius } from '@/lib/theme';
 import type { Item, Member, Project } from '@/lib/types';
 
@@ -17,7 +18,13 @@ import type { Item, Member, Project } from '@/lib/types';
  * - triggeredBy: the item that caused this issue (a permanent link)
  * - status: the column to add it to
  */
+/** Where the server puts a new item when no column is picked: the first one that isn't Backlog. */
+const startColumn = (columns: string[]) => (columns[0].toLowerCase() === 'backlog' && columns.length > 2 ? columns[1] : columns[0]);
+
 export default function NewItem() {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const scrollY = useRef(0);
+  const keyboardRoom = useKeyboardRoom(scroll, scrollY);
   const params = useLocalSearchParams<{ project?: string; parent?: string; triggeredBy?: string; status?: string }>();
   const c = useColors();
   const sheet = useOptionSheet();
@@ -79,11 +86,7 @@ export default function NewItem() {
         options={{
           title: heading,
           gestureEnabled: !dirty, // no swipe-away while there's something typed
-          headerLeft: () => (
-            <Pressable onPress={cancel} hitSlop={10} accessibilityRole="button">
-              <Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text>
-            </Pressable>
-          ),
+          headerLeft: () => <HeaderCancel onPress={cancel} />,
           headerRight: () => (
             <Pressable onPress={create} disabled={!title.trim() || !projectRef || busy} hitSlop={10} accessibilityRole="button" accessibilityState={{ disabled: !title.trim() || !projectRef || busy }}>
               <Text style={{ color: c.accent, fontSize: 17, fontWeight: '700', opacity: !title.trim() || !projectRef || busy ? 0.4 : 1 }}>Create</Text>
@@ -92,7 +95,7 @@ export default function NewItem() {
         }}
       />
       {sheet.element}
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={scroll} scrollEventThrottle={100} onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)} contentContainerStyle={{ padding: 16, paddingBottom: 16 + keyboardRoom, gap: 14 }} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         <TextInput
           autoFocus
           multiline
@@ -134,9 +137,9 @@ export default function NewItem() {
           {!isTask && project && (
             <FieldRow
               label="Column"
-              value={status ?? project.columns[0]}
+              value={status ?? startColumn(project.columns)}
               onPress={async () => {
-                const v = await sheet.open({ title: 'Column', selected: status ?? project.columns[0], options: project.columns.slice(0, -1).map((s) => ({ value: s, label: s })) });
+                const v = await sheet.open({ title: 'Column', selected: status ?? startColumn(project.columns), options: project.columns.slice(0, -1).map((s) => ({ value: s, label: s })) });
                 if (v) setStatus(v);
               }}
             />

@@ -1,8 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventRow } from '@/components/EventRow';
 import { memberOptions } from '@/components/ItemRow';
@@ -13,9 +13,11 @@ import { api, itemHref, serverUrl, boardHref } from '@/lib/api';
 import { linkVerb, shortRef, timeAgo } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
 import { attachImage } from '@/lib/images';
+import { useKeyboardRoom } from '@/lib/keyboard';
+import { moderate, moderationOptions } from '@/lib/moderation';
 import { useSession } from '@/lib/session';
 import { radius, useColors } from '@/lib/theme';
-import type { Item, ItemDetail, Link, Member } from '@/lib/types';
+import type { Comment, Item, ItemDetail, Link, Member } from '@/lib/types';
 
 const HISTORY_PAGE = 8;
 
@@ -31,6 +33,10 @@ export default function ItemScreen() {
   const [opError, setOpError] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
   const [historyAll, setHistoryAll] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const scrollY = useRef(0);
+  const keyboardRoom = useKeyboardRoom(scroll, scrollY);
+  const [unfolded, setUnfolded] = useState<string[]>([]); // comments from blocked people, opened anyway
 
   if (error && !data) return <View style={{ padding: 16 }}><ErrorNote error={error} /></View>;
   if (!data) return <Loading />;
@@ -92,15 +98,19 @@ export default function ItemScreen() {
 
   const menu = async () => {
     const canDelete = item.createdBy === me?.id || admin;
+    const content = { label: item.type, body: { kind: 'item' as const, ref: fullRef } };
+    const author = item.createdBy && item.createdBy !== me?.id && item.creatorName ? { id: item.createdBy, name: item.creatorName } : null;
     const v = await sheet.open({
       title: shortRef(item.ref),
       options: [
         ...(item.startsAt && !item.working && !item.done ? [{ value: 'start', label: 'Start now', hint: `Send waiting updates to ${item.assigneeName ?? 'the agent'} without waiting` }] : []),
         ...(item.workingRun ? [{ value: 'run', label: 'Watch the run', hint: 'Opens the live transcript on the web' }] : []),
         { value: 'web', label: 'Open on the web' },
+        ...(author ? moderationOptions(content, author, item.creatorBlocked) : []),
         ...(canDelete ? [{ value: 'delete', label: `Delete ${item.type}`, destructive: true }] : []),
       ],
     });
+    if (author) await moderate(v, sheet, content, author, reload);
     if (v === 'start') {
       try {
         await api('POST', `/api/start-now/${fullRef}`);
@@ -129,6 +139,12 @@ export default function ItemScreen() {
         },
       ]);
     }
+  };
+
+  const commentMenu = async (cm: Comment) => {
+    const content = { label: 'comment', body: { kind: 'comment' as const, commentId: cm.id } };
+    const author = { id: cm.authorId, name: cm.authorName };
+    moderate(await sheet.open({ title: `Comment by ${cm.authorName}`, options: moderationOptions(content, author, cm.authorBlocked) }), sheet, content, author, reload);
   };
 
   const removeLink = (l: Link) =>
@@ -172,12 +188,14 @@ export default function ItemScreen() {
       />
       {sheet.element}
       <ScrollView
+        ref={scroll}
+        scrollEventThrottle={100}
+        onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
         contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
-        contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 48 + keyboardRoom }}
       >
         <View style={styles.crumbs}>
           <Pressable onPress={() => router.push(boardHref(org, project.key))} hitSlop={6}>
@@ -213,7 +231,8 @@ export default function ItemScreen() {
           />
         ) : (
           <Pressable onPress={() => { setTitleDraft(item.title); setEditing('title'); }} accessibilityHint="Tap to edit the title">
-            <Text selectable style={[styles.title, { color: c.text }]}>{item.title}</Text>
+            {/* On Android selectable text takes the tap, and the title couldn't be edited. */}
+            <Text selectable={Platform.OS === 'ios'} style={[styles.title, { color: c.text }]}>{item.title}</Text>
           </Pressable>
         )}
         <ErrorNote error={opError} />
@@ -307,8 +326,20 @@ export default function ItemScreen() {
                   <Text style={{ color: c.text, fontWeight: '600' }}>{cm.authorName}</Text>
                   <KindBadge kind={cm.authorKind} />
                   <Text style={{ color: c.muted, fontSize: 13 }}>· {timeAgo(cm.createdAt)}</Text>
+                  <View style={{ flex: 1 }} />
+                  {cm.authorId !== me?.id && (
+                    <Pressable onPress={() => commentMenu(cm)} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Report or block, comment by ${cm.authorName}`}>
+                      <Text style={{ color: c.muted, fontSize: 15 }}>•••</Text>
+                    </Pressable>
+                  )}
                 </View>
-                <Markdown size={15}>{cm.body}</Markdown>
+                {cm.authorBlocked && !unfolded.includes(cm.id) ? (
+                  <Pressable onPress={() => setUnfolded([...unfolded, cm.id])} hitSlop={6} accessibilityRole="button">
+                    <Text style={{ color: c.muted, fontSize: 14 }}>You blocked {cm.authorName}. <Text style={{ color: c.accent }}>Show the comment</Text></Text>
+                  </Pressable>
+                ) : (
+                  <Markdown size={15}>{cm.body}</Markdown>
+                )}
               </View>
             </View>
           ))}

@@ -1,4 +1,5 @@
 import * as Linking from 'expo-linking';
+import { reach } from './api';
 import { storage } from './storage';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
@@ -20,7 +21,7 @@ async function clientId(server: string, redirect: string) {
   const storeKey = `mustered.client.${randomSafe(server + ' ' + redirect + ' ' + CLIENT_NAME)}`;
   const saved = await storage.get(storeKey);
   if (saved) return saved;
-  const res = await fetch(`${server}/oauth/register`, {
+  const res = await reach(`${server}/oauth/register`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ client_name: CLIENT_NAME, redirect_uris: [redirect] }),
@@ -68,7 +69,7 @@ export async function signInWithBrowser(server: string): Promise<string> {
   const code = params.get('code');
   if (!code) throw new Error('The server didn’t send a sign-in code');
 
-  const res = await fetch(`${server}/oauth/token`, {
+  const res = await reach(`${server}/oauth/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: id, redirect_uri: redirect }).toString(),

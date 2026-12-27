@@ -1,4 +1,4 @@
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 
 /** The web app's palette (web/src/styles.css), so the phone and the browser look like one product. */
 const light = {
@@ -48,6 +48,19 @@ export type Colors = typeof light;
 
 export function useColors(): Colors {
   return useColorScheme() === 'dark' ? dark : light;
+}
+
+/** The five tabs' header. iOS 26 and later don't draw a large title when the header has a background color, so only Android sets one. */
+export function tabHeader(c: Colors) {
+  return {
+    headerLargeTitleEnabled: true,
+    headerTintColor: c.accent,
+    headerTitleStyle: { color: c.text },
+    headerLargeTitleStyle: { color: c.text },
+    headerShadowVisible: false,
+    ...(Platform.OS === 'ios' ? {} : { headerStyle: { backgroundColor: c.bg } }),
+    contentStyle: { backgroundColor: c.bg },
+  };
 }
 
 export const radius = 10;

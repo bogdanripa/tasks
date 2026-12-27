@@ -82,6 +82,9 @@ export default function SignIn() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 secureTextEntry
+                // Not a password, so iOS shouldn't offer to save it as one.
+                textContentType="oneTimeCode"
+                autoComplete="off"
                 style={[styles.input, { backgroundColor: c.surface, borderColor: c.border, color: c.text }]}
               />
               <Button title="Sign in" kind="primary" onPress={() => go({ key })} busy={busy} disabled={!key.trim() || (custom && !server.trim())} />
@@ -97,9 +100,12 @@ export default function SignIn() {
           <Pressable onPress={() => { setKey(key === null ? '' : null); setError(null); }} hitSlop={10} style={{ alignSelf: 'center' }}>
             <Text style={{ color: c.accent, fontSize: 14 }}>{key === null ? 'Use an API key' : Platform.OS === 'ios' ? 'Use Google or Apple' : 'Use Google'}</Text>
           </Pressable>
-          <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://mustered.dev/privacy/')} hitSlop={10} style={{ alignSelf: 'center' }}>
-            <Text style={{ color: c.muted, fontSize: 12, textDecorationLine: 'underline' }}>Privacy policy</Text>
-          </Pressable>
+          <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', lineHeight: 17 }}>
+            By signing in you agree to the{' '}
+            <Text accessibilityRole="link" style={{ textDecorationLine: 'underline' }} onPress={() => WebBrowser.openBrowserAsync('https://mustered.dev/terms/')}>terms of use</Text>
+            {' '}and have read the{' '}
+            <Text accessibilityRole="link" style={{ textDecorationLine: 'underline' }} onPress={() => WebBrowser.openBrowserAsync('https://mustered.dev/privacy/')}>privacy policy</Text>.
+          </Text>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

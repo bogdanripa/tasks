@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { emit, resolveOrg } from './domain.js';
 import { badRequest, notFound } from './errors.js';
 import { sendEmail } from './mailer.js';
+import { hasBlocked } from './moderation.js';
 
 /**
  * Inviting people. An invite is for an email address: whoever signs in with that Google account joins
@@ -54,6 +55,7 @@ export async function inviteMember(actor: Actor, slug: string, rawEmail: string,
     if (existing && existing.kind === 'human') {
       const [m] = await tx`select role from memberships where org_id = ${org.id} and account_id = ${existing.id}`;
       if (m) return { email, status: 'member' as const, role: m.role };
+      if (await hasBlocked(existing.id, actor.id, tx)) throw badRequest(`${email} can’t be added`);
       await tx`insert into memberships (org_id, account_id, role) values (${org.id}, ${existing.id}, ${role})`;
       await emit(tx, { orgId: org.id, actorId: actor.id, type: 'member.added', data: { email, role } });
       sendLater(tx, mail('added', { to: email, inviter: actor.name, org: org.name, role, url: `${config.publicUrl}/app/${org.slug}` }));
