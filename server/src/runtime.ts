@@ -327,6 +327,26 @@ const redactDeep = (v: unknown): unknown =>
       [k, typeof x === 'string' && SECRET_KEY.test(k) && x.length >= 8 ? `${x.slice(0, 4)}•••` : redactDeep(x)]))
   : v;
 
+type Price = { input: number; cachedInput?: number; output: number };
+
+/** $ per 1M tokens for this provider's model, if an admin set one. */
+function priceFor(provider: { prices?: Record<string, Price> | null }, model: string): Price | null {
+  const p = provider.prices?.[model];
+  return p && Number.isFinite(p.input) && Number.isFinite(p.output) ? p : null;
+}
+
+/** Token counts from the SDK's usage, whichever field names the provider fills in. */
+function callUsage(usage: any) {
+  const input = usage?.inputTokens ?? 0;
+  const cached = usage?.cachedInputTokens ?? usage?.inputTokenDetails?.cacheReadTokens ?? 0;
+  return { input, cached: Math.min(cached, input), output: usage?.outputTokens ?? 0 };
+}
+
+/** Cached input is billed at its own rate (the input rate when none is set); the rest at the input rate. */
+function costOf(u: { input: number; cached: number; output: number }, p: Price) {
+  return ((u.input - u.cached) * p.input + u.cached * (p.cachedInput ?? p.input) + u.output * p.output) / 1e6;
+}
+
 async function logStep(runId: string, kind: string, content: unknown) {
   const safe = kind === 'tool_call' || kind === 'tool_result' ? redactDeep(content) : content;
   await sql`insert into run_steps (run_id, kind, content) values (${runId}, ${kind}, ${sql.json(safe as any)})`;
@@ -384,7 +404,10 @@ async function execute(run: InHouseRun) {
   }
   let input = 0;
   let output = 0;
+  let cached = 0;
+  let cost: number | null = 0;
   let steps = 0;
+  const price = priceFor(provider, run.model);
   const shots: Shots = { pending: [], byCall: new Map() };
   try {
     const result = await generateText({
@@ -407,8 +430,17 @@ async function execute(run: InHouseRun) {
       abortSignal: AbortSignal.timeout(RUN_TIMEOUT_MS),
       onStepFinish: async (step: any) => {
         steps++;
-        input += step.usage?.inputTokens ?? 0;
-        output += step.usage?.outputTokens ?? 0;
+        // Every model call: what it used and, when the model has a price, what it cost. In the transcript and the log.
+        const u = callUsage(step.usage);
+        input += u.input;
+        output += u.output;
+        cached += u.cached;
+        const callCost = price ? costOf(u, price) : null;
+        cost = cost === null || callCost === null ? null : cost + callCost;
+        const priced = callCost === null ? 'unpriced' : '$' + callCost.toFixed(6);
+        console.log(`[usage] agent=${run.agent.name} run=${run.runId} model=${run.model} in=${u.input} cached=${u.cached} out=${u.output} cost=${priced}`);
+        // Best effort: a transcript line that can't be written mustn't stop the run's counts below.
+        await logStep(run.runId, 'usage', { model: run.model, ...u, cost: callCost }).catch((e) => console.error('usage step', e));
         if (step.text?.trim()) await logStep(run.runId, 'text', { text: step.text });
         for (const c of step.toolCalls ?? []) await logStep(run.runId, 'tool_call', { id: c.toolCallId, tool: c.toolName, input: c.input });
         for (const r of step.toolResults ?? []) {
@@ -416,7 +448,7 @@ async function execute(run: InHouseRun) {
           shots.byCall.delete(r.toolCallId);
           await logStep(run.runId, 'tool_result', { id: r.toolCallId, tool: r.toolName, output: r.output, ...(image ? { image } : {}) });
         }
-        await sql`update agent_runs set steps = ${steps}, input_tokens = ${input}, output_tokens = ${output} where id = ${run.runId}`;
+        await sql`update agent_runs set steps = ${steps}, input_tokens = ${input}, output_tokens = ${output}, cached_tokens = ${cached}, cost_usd = ${cost} where id = ${run.runId}`;
       },
     });
     void result;

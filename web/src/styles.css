@@ -520,3 +520,11 @@ h1 { font-weight: 800; }
 .invite-results li { display: flex; flex-direction: column; gap: 4px; }
 .invite-results .copy-field code { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .invite-card button, .invite-card .button { white-space: normal; }
+
+/* Model prices table (Settings → AI providers) and per-call usage lines in run transcripts */
+.prices table { border-collapse: collapse; margin: 6px 0; }
+.prices th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 6px 2px 0; }
+.prices td { padding: 2px 6px 2px 0; }
+.prices input { width: 110px; }
+.prices td:first-child input { width: 200px; }
+.step.usage { padding-top: 0; padding-bottom: 0; }

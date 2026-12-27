@@ -1,3 +1,4 @@
+import { formatUsd } from './Run';
 import { ConnectorsSection } from './Connectors';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -175,6 +176,7 @@ export default function AgentPage() {
                 <span className="grow muted small">
                   {r.error ?? r.reasons.map((x: string) => x.replace(/_/g, ' ')).join(', ')}
                   {r.runtime === 'builtin' && ` · ${r.model} · ${r.steps} steps · ${(r.inputTokens + r.outputTokens).toLocaleString()} tokens`}
+                  {r.runtime === 'builtin' && r.costUsd != null && ` · ${formatUsd(Number(r.costUsd))}`}
                 </span>
                 {r.runtime === 'builtin' ? (
                   <Link to={`/runs/${r.id}`} className="small">transcript</Link>
