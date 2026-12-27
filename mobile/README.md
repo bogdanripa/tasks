@@ -66,6 +66,18 @@ npx expo start          # scan the QR code with the Camera app; it opens in Expo
 
 The app only uses modules that ship in Expo Go, so you don't need Xcode to try it. To sign in against a local server, run the API (see the root README) and enter its LAN address, e.g. `http://192.168.1.20:3000`, as the server. For that to work, `PUBLIC_URL` must be an address your phone can reach.
 
+## Build on your Mac
+
+You need Xcode, CocoaPods, Java 17, and the Android SDK with platform 37, build-tools 37.0.0, NDK 27.1.12297006 and CMake 3.30.5. Set `JAVA_HOME` and `ANDROID_HOME`, then:
+
+```bash
+npx expo prebuild                       # generates ios/ and android/ (git-ignored)
+xcodebuild -workspace ios/Mustered.xcworkspace -scheme Mustered -configuration Release -sdk iphonesimulator -derivedDataPath ios/build
+(cd android && ./gradlew assembleRelease -Pandroid.cmakeVersion=3.30.5)   # signed with the debug key: for testing only
+```
+
+`prebuild` rewrites the `ios` and `android` scripts in `package.json`; restore them before you commit.
+
 ## Build for the App Store
 
 ```bash
