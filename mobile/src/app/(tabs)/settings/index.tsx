@@ -3,6 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar, Button, Card, FieldRow, SectionHead, Segmented } from '@/components/ui';
+import { Blocked } from '@/components/Blocked';
 import { DeleteAccount } from '@/components/DeleteAccount';
 import { CLIENT_NAME } from '@/lib/auth';
 import { disablePush, enablePush, pushState, pushUnavailable, setPushScope, type PushScope } from '@/lib/push';
@@ -30,12 +31,14 @@ export default function Settings() {
       </Card>
 
       <Notifications />
+      <Blocked />
 
       <SectionHead title="On the web" />
       <Card>
         <FieldRow external label="Server" value={server.replace(/^https?:\/\//, '')} onPress={() => WebBrowser.openBrowserAsync(`${server}/app/`)} />
         <FieldRow external label="Settings" value="Keys, alerts, email" onPress={() => WebBrowser.openBrowserAsync(`${server}/app/settings`)} />
-        <FieldRow external label="Privacy" value="Privacy policy" onPress={() => WebBrowser.openBrowserAsync('https://mustered.dev/privacy/')} last />
+        <FieldRow external label="Privacy" value="Privacy policy" onPress={() => WebBrowser.openBrowserAsync('https://mustered.dev/privacy/')} />
+        <FieldRow external label="Terms" value="Terms of use" onPress={() => WebBrowser.openBrowserAsync('https://mustered.dev/terms/')} last />
       </Card>
       <Text style={{ color: c.muted, fontSize: 13, marginTop: 8, lineHeight: 18 }}>
         Organization and project settings, agents, connectors and schedules are managed on the web.
