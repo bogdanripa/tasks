@@ -1,11 +1,13 @@
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Logo } from '@/components/Logo';
 import { Button, ErrorNote } from '@/components/ui';
 import { SignInCancelled } from '@/lib/auth';
 import { DEFAULT_SERVER, useSession } from '@/lib/session';
-import { useColors } from '@/lib/theme';
+import { radius, useColors } from '@/lib/theme';
 
 export default function SignIn() {
   const { signIn } = useSession();
@@ -14,14 +16,16 @@ export default function SignIn() {
   const [server, setServer] = useState('');
   const [custom, setCustom] = useState(false);
   const target = custom && server.trim() ? server : DEFAULT_SERVER;
+  const scheme = useColorScheme();
+  const [key, setKey] = useState<string | null>(null); // null: not signing in with a key
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const go = async () => {
+  const go = async (method: Parameters<typeof signIn>[1] = 'google') => {
     setBusy(true);
     setError(null);
     try {
-      await signIn(target);
+      await signIn(target, method);
     } catch (e) {
       if (!(e instanceof SignInCancelled)) setError((e as Error).message);
     } finally {
@@ -54,7 +58,35 @@ export default function SignIn() {
               style={[styles.input, { backgroundColor: c.surface, borderColor: c.border, color: c.text }]}
             />
           )}
-          <Button title="Sign in with Google" kind="primary" onPress={go} busy={busy} disabled={custom && !server.trim()} />
+          {key === null ? (
+            <>
+              <Button title="Sign in with Google" kind="primary" onPress={() => go()} busy={busy} disabled={custom && !server.trim()} />
+              {Platform.OS === 'ios' && !(custom && !server.trim()) && (
+                <AppleAuthentication.AppleAuthenticationButton
+                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                  buttonStyle={scheme === 'dark' ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                  cornerRadius={radius}
+                  style={{ height: 46, alignSelf: 'stretch' }}
+                  onPress={() => { if (!busy) go('apple'); }}
+                />
+              )}
+            </>
+          ) : (
+            <>
+              <TextInput
+                autoFocus
+                value={key}
+                onChangeText={setKey}
+                placeholder="API key (tsk_…)"
+                placeholderTextColor={c.muted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry
+                style={[styles.input, { backgroundColor: c.surface, borderColor: c.border, color: c.text }]}
+              />
+              <Button title="Sign in" kind="primary" onPress={() => go({ key })} busy={busy} disabled={!key.trim() || (custom && !server.trim())} />
+            </>
+          )}
           <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>
             {custom && !server.trim() ? 'Enter your server’s address' : `Signing in to ${target.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')}`}
           </Text>
@@ -62,9 +94,12 @@ export default function SignIn() {
           <Pressable onPress={() => { setCustom(!custom); setServer(''); }} hitSlop={10} style={{ alignSelf: 'center' }}>
             <Text style={{ color: c.accent, fontSize: 14 }}>{custom ? `Use ${DEFAULT_SERVER.replace('https://', '')}` : 'Use another server'}</Text>
           </Pressable>
-          <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', lineHeight: 17 }}>
-            You’ll sign in on the web and allow the app. You can revoke its access there any time.
-          </Text>
+          <Pressable onPress={() => { setKey(key === null ? '' : null); setError(null); }} hitSlop={10} style={{ alignSelf: 'center' }}>
+            <Text style={{ color: c.accent, fontSize: 14 }}>{key === null ? 'Use an API key' : Platform.OS === 'ios' ? 'Use Google or Apple' : 'Use Google'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://mustered.dev/privacy/')} hitSlop={10} style={{ alignSelf: 'center' }}>
+            <Text style={{ color: c.muted, fontSize: 12, textDecorationLine: 'underline' }}>Privacy policy</Text>
+          </Pressable>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -3,6 +3,7 @@ import { api } from '../api';
 import { useSession } from '../App';
 import { Avatar, Modal, Time, useFetch } from '../ui';
 import { AgentKeyReveal } from './Agent';
+import { FormModal } from './Org';
 
 export default function Settings() {
   const { me } = useSession();
@@ -54,12 +55,48 @@ export default function Settings() {
           ))}
         </ul>
       </section>
+      {me.kind === 'human' && <DeleteAccountSection />}
       {newKey && (
         <Modal title="New API key" onClose={() => setNewKey(null)}>
           <AgentKeyReveal apiKey={newKey} />
         </Modal>
       )}
     </div>
+  );
+}
+
+type DeletionPlan = { deletes: { name: string }[]; handsOver: { name: string; to: string }[] };
+
+function DeleteAccountSection() {
+  const [plan, setPlan] = useState<DeletionPlan | null>(null);
+  return (
+    <section className="danger-zone">
+      <div>
+        <h2>Delete account</h2>
+        <p className="muted small">
+          Removes your profile, sign-in, keys and notifications for good. What you wrote in organizations you share stays there, signed “Deleted user”.
+        </p>
+      </div>
+      <button className="danger" onClick={async () => setPlan(await api('GET', '/api/me/deletion'))}>Delete…</button>
+      {plan && (
+        <FormModal
+          title="Delete your account?"
+          fields={[{ name: 'confirm', label: 'Type "DELETE" to confirm', placeholder: 'DELETE' }]}
+          submitLabel="Delete permanently"
+          danger
+          note={[
+            'This cannot be undone.',
+            ...(plan.deletes.length ? [`Deleted with everything in them, because nobody else is there: ${plan.deletes.map((o) => o.name).join(', ')}.`] : []),
+            ...plan.handsOver.map((o) => `${o.to} becomes the owner of ${o.name}.`),
+          ].join(' ')}
+          onClose={() => setPlan(null)}
+          onSubmit={async (v) => {
+            await api('DELETE', '/api/me', { confirm: v.confirm });
+            window.location.href = '/';
+          }}
+        />
+      )}
+    </section>
   );
 }
 

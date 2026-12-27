@@ -4,6 +4,7 @@ import { sql } from './db.js';
 import { mintApiKey, requireActor } from './auth.js';
 import { badRequest, notFound } from './errors.js';
 import * as d from './domain.js';
+import { deleteAccount, deletionPlan } from './account.js';
 import { config } from './config.js';
 import { endRunById, routineInstructions } from './routine.js';
 import { PIPELINE_TEMPLATE } from './starter.js';
@@ -34,6 +35,15 @@ export function apiRoutes(app: FastifyInstance) {
     const [{ n }] = await sql`select count(*)::int as n from notifications where account_id = ${actor.id} and read_at is null`;
     return { ...me, orgs: await d.listOrgs(actor), unread: n };
   });
+  route(app, 'GET', '/api/me/deletion', {
+    section: 'You',
+    summary: 'what deleting your account would do: organizations deleted with it, and who takes over the others',
+  }, async (req) => deletionPlan(await requireActor(req)));
+  route(app, 'DELETE', '/api/me', {
+    section: 'You',
+    summary: 'delete your account for good (people only); what you wrote in shared organizations stays, signed "Deleted user"',
+    body: z.object({ confirm: z.literal('DELETE') }),
+  }, async (req, { body }) => deleteAccount(await requireActor(req), body.confirm));
   route(app, 'GET', '/api/me/work', { section: 'You', summary: 'open items assigned to you', agent: true }, async (req) => {
     const actor = await requireActor(req);
     return d.assignedTo(actor, actor.id);
@@ -195,7 +205,7 @@ export function apiRoutes(app: FastifyInstance) {
     body: z.object({ telegram: z.object({ botToken: z.string().min(20).max(200), chatId: z.string().min(1).max(64) }).nullable() }),
   }, async (req, { body }) => alerts.setTelegram(await requireActor(req), body.telegram));
 
-  // ---- push notifications (the iOS app) ----
+  // ---- push notifications (the mobile app) ----
   const scope = z.enum(['all', 'needs_me']).describe('all: everything in your inbox; needs_me: only what needs you');
   route(app, 'GET', '/api/me/push-devices', { section: 'You', summary: 'the phones that get your push notifications' }, async (req) =>
     push.listDevices(await requireActor(req)),

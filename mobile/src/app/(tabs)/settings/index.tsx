@@ -3,6 +3,8 @@ import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar, Button, Card, FieldRow, SectionHead, Segmented } from '@/components/ui';
+import { DeleteAccount } from '@/components/DeleteAccount';
+import { CLIENT_NAME } from '@/lib/auth';
 import { disablePush, enablePush, pushState, pushUnavailable, setPushScope, type PushScope } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { useColors } from '@/lib/theme';
@@ -23,7 +25,7 @@ export default function Settings() {
         {me?.orgs.length ? (
           me.orgs.map((o, i) => <FieldRow key={o.id} label={o.name} value={o.role} last={i === me.orgs.length - 1} />)
         ) : (
-          <FieldRow label="None" value="Create one on the web" last />
+          <FieldRow label="None" value="Create one in Projects" last />
         )}
       </Card>
 
@@ -32,7 +34,8 @@ export default function Settings() {
       <SectionHead title="On the web" />
       <Card>
         <FieldRow external label="Server" value={server.replace(/^https?:\/\//, '')} onPress={() => WebBrowser.openBrowserAsync(`${server}/app/`)} />
-        <FieldRow external label="Settings" value="Keys, alerts, email" onPress={() => WebBrowser.openBrowserAsync(`${server}/app/settings`)} last />
+        <FieldRow external label="Settings" value="Keys, alerts, email" onPress={() => WebBrowser.openBrowserAsync(`${server}/app/settings`)} />
+        <FieldRow external label="Privacy" value="Privacy policy" onPress={() => WebBrowser.openBrowserAsync('https://mustered.dev/privacy/')} last />
       </Card>
       <Text style={{ color: c.muted, fontSize: 13, marginTop: 8, lineHeight: 18 }}>
         Organization and project settings, agents, connectors and schedules are managed on the web.
@@ -43,12 +46,13 @@ export default function Settings() {
         kind="danger"
         style={{ marginTop: 28 }}
         onPress={() =>
-          Alert.alert('Sign out?', 'This phone stops getting notifications and the app forgets its key. To revoke the key too, delete “Mustered for iOS” in Settings → Personal API keys on the web.', [
+          Alert.alert('Sign out?', `This phone stops getting notifications and the app forgets its key. To revoke the key too, delete “${CLIENT_NAME}” in Settings → Personal API keys on the web.`, [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Sign out', style: 'destructive', onPress: signOut },
           ])
         }
       />
+      <DeleteAccount />
       <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 16 }}>Mustered {Constants.expoConfig?.version}</Text>
     </ScrollView>
   );

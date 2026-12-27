@@ -166,10 +166,10 @@ async function notify(tx: Db, accountId: string | null | undefined, eventId: num
                   or (${alert} and a.kind = 'human' and a.telegram_chat_id is not null) then 'pending' end,
            case when (${wakes} and (a.routine_url is not null or a.webhook_url is not null or a.runtime_provider_id is not null))
                   or (${alert} and a.kind = 'human' and a.telegram_chat_id is not null) then now() + ${quiet}::interval end,
-           -- People with the iOS app get a push once the item has been quiet (see push.ts).
+           -- People with the mobile app get a push once the item has been quiet (see push.ts).
            case when a.kind = 'human' and exists (select 1 from push_devices pd where pd.account_id = a.id) then now() + ${quiet}::interval end
     from accounts a
-    where a.id = ${accountId}
+    where a.id = ${accountId} and (a.kind = 'agent' or a.deactivated_at is null) -- not people who deleted their account
       and not exists (select 1 from notifications n where n.account_id = a.id and n.event_id = ${eventId} and n.item_id is not distinct from ${itemId})
     returning delivery_status, push_at`;
   // Quiet period restarts on every change: pushes for this item wait until nobody has touched it for a while.
@@ -450,16 +450,19 @@ export async function deleteOrg(actor: Actor, slug: string, confirm: string) {
   if (confirm !== org.slug) throw badRequest(`Type the organization slug "${org.slug}" to confirm`);
   // Explicit order: the org's agents are referenced (created_by, actor_id, author_id) by rows that a
   // single cascading delete would only reach after the agents themselves, failing the FK check.
-  await mutate(async (tx) => {
-    await tx`delete from projects where org_id = ${org.id}`;
-    await tx`delete from events where org_id = ${org.id}`;
-    await tx`delete from orgs where id = ${org.id}`;
-  });
+  await mutate((tx) => eraseOrg(tx, org.id));
+}
+
+/** The deletion itself, also used when the only person in an organization deletes their account. */
+export async function eraseOrg(tx: Db, orgId: string) {
+  await tx`delete from projects where org_id = ${orgId}`;
+  await tx`delete from events where org_id = ${orgId}`;
+  await tx`delete from orgs where id = ${orgId}`;
 }
 
 /** Unassign everything open that `accountId` holds in the org, recording it in each item's history. */
 /** Call after the member lost their membership, so routing doesn't hand the work straight back. */
-async function unassignAll(tx: Db, actor: Actor, orgId: string, accountId: string, name: string) {
+export async function unassignAll(tx: Db, actor: Actor, orgId: string, accountId: string, name: string) {
   const items = await tx`
     update items i set assignee_id = null, updated_at = now()
     from projects p

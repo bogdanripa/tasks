@@ -211,6 +211,7 @@ The image is built for `linux/arm64`. It listens on `:80` on IPv4 and IPv6 and e
 | --- | --- |
 | `DATABASE_URL` | injected by pironman when the app has a Postgres DB |
 | `PUBLIC_URL` | e.g. `https://mustered.dev` |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_B64` | Optional: a Sign in with Apple key, to revoke Mustered's access at Apple when someone deletes their account. Signing in works without it. `APPLE_BUNDLE_ID` defaults to `dev.mustered.app` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client; redirect URI `${PUBLIC_URL}/auth/google/callback` |
 | `SECRETS_KEY` | long random string; encrypts routine tokens at rest (required) |
 

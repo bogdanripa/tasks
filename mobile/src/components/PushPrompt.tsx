@@ -7,7 +7,7 @@ import { useColors } from '@/lib/theme';
 
 const DISMISSED = 'mustered.pushPrompt';
 
-/** Asks once, in context, before iOS's own permission dialog. "Not now" hides it for good; Settings has the switch. */
+/** Asks once, in context, before the system's own permission dialog. "Not now" hides it for good; Settings has the switch. */
 export function PushPrompt() {
   const c = useColors();
   const [show, setShow] = useState(false);

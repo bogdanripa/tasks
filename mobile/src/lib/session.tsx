@@ -2,6 +2,7 @@ import { storage } from './storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { configureApi, api, ApiError } from './api';
+import { signInWithApple } from './apple';
 import { signInWithBrowser } from './auth';
 import { disablePush, refreshPush, setBadge } from './push';
 import type { Me } from './types';
@@ -15,7 +16,8 @@ type Session = {
   server: string;
   me: Me | null;
   signedIn: boolean;
-  signIn: (server: string) => Promise<void>;
+  /** `method`: Google in the browser, Apple's sheet, or an API key the person pasted. */
+  signIn: (server: string, method?: 'google' | 'apple' | { key: string }) => Promise<void>;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
 };
@@ -26,6 +28,14 @@ export const normalizeServer = (s: string) => {
   const t = s.trim().replace(/\/+$/, '');
   return /^https?:\/\//.test(t) ? t : `https://${t}`;
 };
+
+/** A pasted key is stored only if the server accepts it. */
+async function checkKey(server: string, key: string) {
+  const res = await fetch(`${server}/api/me`, { headers: { authorization: `Bearer ${key}`, accept: 'application/json' } });
+  if (res.status === 401) throw new Error('That key isn’t valid, or it was revoked.');
+  if (!res.ok) throw new Error(`Sign-in failed (${res.status})`);
+  return key;
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -91,9 +101,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshMe]);
 
-  const signIn = useCallback(async (raw: string) => {
+  const signIn = useCallback(async (raw: string, method: 'google' | 'apple' | { key: string } = 'google') => {
     const srv = normalizeServer(raw);
-    const t = await signInWithBrowser(srv);
+    const t = method === 'google' ? await signInWithBrowser(srv) : method === 'apple' ? await signInWithApple(srv) : await checkKey(srv, method.key.trim());
     await storage.set(SERVER, srv);
     await storage.set(TOKEN, t);
     setServer(srv);

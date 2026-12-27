@@ -4,6 +4,8 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { sql } from './db.js';
 import { config } from './config.js';
 import { HttpError } from './errors.js';
+import { exchangeCode, verifyIdentityToken } from './apple.js';
+import { encrypt } from './crypto.js';
 
 /** keyId is set when the request used an API key (run keys identify a routine run). */
 export type Actor = { id: string; kind: 'human' | 'agent'; name: string; email: string | null; orgId: string | null; keyId?: string };
@@ -70,6 +72,22 @@ async function startSession(reply: FastifyReply, accountId: string) {
 }
 
 // Upsert a human by Google identity and accept any pending invites for their email.
+/**
+ * A person by Apple identity: the account already linked to it, else the one with the same verified email
+ * (someone who used Google before), else a new one. With "Hide My Email" the address is Apple's relay.
+ */
+async function upsertAppleHuman(p: { sub: string; email: string | null; name?: string; refreshToken: string | null }) {
+  const [linked] = await sql`select id from accounts where apple_sub = ${p.sub}`;
+  let id = linked?.id as string | undefined;
+  if (!id) {
+    if (!p.email) throw new HttpError(403, 'Apple did not share a verified email address');
+    id = await upsertHuman({ sub: null, email: p.email, name: p.name || p.email.split('@')[0] });
+    await sql`update accounts set apple_sub = ${p.sub} where id = ${id}`;
+  }
+  if (p.refreshToken) await sql`update accounts set apple_refresh_token_enc = ${encrypt(p.refreshToken)} where id = ${id}`;
+  return id;
+}
+
 async function upsertHuman(p: { sub: string | null; email: string; name: string; picture?: string }) {
   return sql.begin(async (tx) => {
     const [account] = await tx`
@@ -155,6 +173,17 @@ export function authRoutes(app: FastifyInstance) {
     await startSession(reply, id);
     const next = safeNext(state.includes('.') ? Buffer.from(state.split('.')[1], 'base64url').toString() : undefined);
     return reply.redirect(next ?? '/app/');
+  });
+
+  // The iPhone app: iOS shows Apple's sheet, and the app swaps the result for its key, like /oauth/token does.
+  app.post<{ Body: { identityToken?: string; authorizationCode?: string; nonce?: string; name?: string } }>('/auth/apple', async (req, reply) => {
+    const { identityToken, authorizationCode, nonce, name } = req.body ?? {};
+    if (typeof identityToken !== 'string' || typeof nonce !== 'string') throw new HttpError(400, 'identityToken and nonce are required');
+    const who = await verifyIdentityToken(identityToken, nonce);
+    const refreshToken = typeof authorizationCode === 'string' ? await exchangeCode(authorizationCode) : null;
+    const id = await upsertAppleHuman({ ...who, name: typeof name === 'string' ? name.trim().slice(0, 80) : undefined, refreshToken });
+    const key = await mintApiKey(id, 'Mustered for iPhone (connected app)');
+    return reply.header('cache-control', 'no-store').send({ access_token: key.key, token_type: 'Bearer' });
   });
 
   if (config.devLogin) {

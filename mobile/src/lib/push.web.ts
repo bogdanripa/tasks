@@ -1,6 +1,6 @@
 // The web preview has no push notifications; the app uses push.ts.
 export type PushScope = 'all' | 'needs_me';
-export const pushUnavailable = (): string | null => 'Push notifications are only in the iOS app.';
+export const pushUnavailable = (): string | null => 'Push notifications are only in the phone app.';
 export const pushState = async () => ({ on: false, scope: 'all' as PushScope, denied: false });
 export const enablePush = async (_scope: PushScope = 'all') => false;
 export const setPushScope = async (_scope: PushScope) => false;

@@ -5,7 +5,15 @@ import { api } from './api';
 const ALLOWED = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 async function choose(): Promise<'camera' | 'library' | null> {
-  if (Platform.OS !== 'ios') return 'library';
+  if (Platform.OS === 'web') return 'library';
+  if (Platform.OS === 'android')
+    return new Promise((resolve) =>
+      Alert.alert('Add a photo', undefined, [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+        { text: 'Take photo', onPress: () => resolve('camera') },
+        { text: 'Choose from library', onPress: () => resolve('library') },
+      ], { cancelable: true, onDismiss: () => resolve(null) }),
+    );
   return new Promise((resolve) =>
     ActionSheetIOS.showActionSheetWithOptions(
       { options: ['Take photo', 'Choose from library', 'Cancel'], cancelButtonIndex: 2 },

@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventRow } from '@/components/EventRow';
 import { memberOptions } from '@/components/ItemRow';
@@ -452,7 +452,7 @@ function DescriptionEditor({ visible, initial, org, onClose, onSave }: {
   };
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => { setDraft(initial); setError(null); }} onRequestClose={cancel}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg, paddingTop: Platform.OS === 'android' ? insets.top : 0 }}>
         <View style={[styles.sheetHead, { borderBottomColor: c.border }]}>
           <Pressable onPress={cancel} hitSlop={10} accessibilityRole="button"><Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text></Pressable>
           <Text style={{ color: c.text, fontSize: 17, fontWeight: '600' }}>Description</Text>

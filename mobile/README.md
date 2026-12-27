@@ -1,6 +1,6 @@
-# Mustered for iOS
+# Mustered for iPhone and Android
 
-The Mustered app for iPhone and iPad: an [Expo](https://expo.dev) (React Native) app that talks to the same REST API as the web app.
+The Mustered app for iPhone, iPad and Android: an [Expo](https://expo.dev) (React Native) app that talks to the same REST API as the web app.
 
 ## What it does
 
@@ -27,15 +27,22 @@ Settings for organizations, projects, agents, connectors and schedules stay on t
 
 The app uses the server's OAuth for MCP clients (`server/src/oauth.ts`), so it needs no extra auth code on the server:
 
-1. **Register:** the app registers once per server, as *Mustered for iOS*, with the redirect `mustered://oauth`. Expo Go uses `exp://…/--/oauth` instead.
+1. **Register:** the app registers once per server, as *Mustered for iPhone* or *Mustered for Android*, with the redirect `mustered://oauth`. Expo Go uses `exp://…/--/oauth` instead.
 2. **Sign in:** the system sign-in sheet opens `/oauth/authorize`. You sign in with Google and approve the app.
-3. **Token:** the app swaps the code for a token with PKCE and keeps it in the iOS Keychain.
+3. **Token:** the app swaps the code for a token with PKCE and keeps it in the iOS Keychain (Android: encrypted with the Keystore).
 
-The token is a personal API key named **"Mustered for iOS (connected app)"**. Revoke it in **Settings → Personal API keys** on the web, and the app signs out. Sign-in always starts on **mustered.dev**. To use your own deployment, tap **"Use another server"** on the sign-in screen and enter its address.
+The token is a personal API key named **"Mustered for iPhone (connected app)"** (or Android). Revoke it in **Settings → Personal API keys** on the web, and the app signs out. Sign-in always starts on **mustered.dev**. To use your own deployment, tap **"Use another server"** on the sign-in screen and enter its address.
+
+Two other ways in:
+
+- **Sign in with Apple** (iPhone only): iOS shows Apple's sheet and the app sends the signed result to `POST /auth/apple`. It links to an existing account with the same email. App Review requires it next to Google sign-in.
+- **Use an API key:** paste a personal API key. App reviewers use this with a demo account, since Google may challenge a sign-in from an unknown place.
+
+**You → Delete account** deletes the account on the server (`server/src/account.ts`). Both stores require it.
 
 ## Push notifications
 
-When something lands in your inbox, the server sends a push through [Expo's push service](https://docs.expo.dev/push-notifications/overview/), which forwards it to Apple (APNs). Pushes go out after the same quiet period as the server's other deliveries (`AGENT_QUIET_SECONDS`), so a burst of edits becomes one push. An agent's hand-off goes out at once.
+When something lands in your inbox, the server sends a push through [Expo's push service](https://docs.expo.dev/push-notifications/overview/), which forwards it to Apple (APNs) or Google (FCM). Pushes go out after the same quiet period as the server's other deliveries (`AGENT_QUIET_SECONDS`), so a burst of edits becomes one push. An agent's hand-off goes out at once.
 
 - **App:** `src/lib/push.ts` gets this phone's Expo push token and registers it with `POST /api/me/push-devices`. Sign-out removes it.
 - **Server:** `server/src/push.ts`. The delivery worker sends what's due and drops devices Apple says are gone. Set `EXPO_ACCESS_TOKEN` if you turn on *enhanced push security* in your Expo account.

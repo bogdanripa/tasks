@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
@@ -6,7 +7,7 @@ import { api } from './api';
 import { storage } from './storage';
 
 /**
- * Push notifications through Expo's push service (which forwards to APNs). The server sends a push when
+ * Push notifications through Expo's push service (which forwards to APNs or FCM). The server sends a push when
  * something lands in your inbox, after the same quiet period as its other deliveries; the app registers
  * this phone's Expo push token with POST /api/me/push-devices.
  */
@@ -25,7 +26,7 @@ const projectId = (): string | undefined =>
 
 /** Why this build can't do push, or null if it can. */
 export function pushUnavailable(): string | null {
-  if (!Device.isDevice) return 'Push notifications need a real iPhone, not the simulator.';
+  if (!Device.isDevice) return 'Push notifications need a real phone, not a simulator.';
   if (!projectId()) return 'This build has no EAS project id: run `eas init` and rebuild to turn on push notifications.';
   return null;
 }
@@ -45,10 +46,17 @@ export async function pushState(): Promise<{ on: boolean; scope: PushScope; deni
   return { on: !!s && perm.granted, scope: s?.scope ?? 'all', denied: !perm.granted && !perm.canAskAgain };
 }
 
-/** Ask iOS for permission (the first time), then register this phone. Returns false if the person said no. */
+/** Android shows notifications only in a channel, and asks for permission only once one exists. Same id as Expo's default. */
+async function ensureChannel() {
+  if (Platform.OS === 'android')
+    await Notifications.setNotificationChannelAsync('default', { name: 'Your work', importance: AndroidImportance.HIGH });
+}
+
+/** Ask for permission (the first time), then register this phone. Returns false if the person said no. */
 export async function enablePush(scope: PushScope = 'all'): Promise<boolean> {
   const why = pushUnavailable();
   if (why) throw new Error(why);
+  await ensureChannel();
   let perm = await Notifications.getPermissionsAsync();
   if (!perm.granted && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync();
   if (!perm.granted) return false;

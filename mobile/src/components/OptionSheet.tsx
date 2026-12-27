@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/lib/theme';
 
@@ -48,7 +48,8 @@ export function useOptionSheet() {
 
   const element = (
     <Modal visible={!!config} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => finish(undefined)}>
-      <View style={{ flex: 1, backgroundColor: c.bg }}>
+      {/* A page sheet on iOS; full screen on Android, so keep clear of the status bar. */}
+      <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: Platform.OS === 'android' ? insets.top : 0 }}>
         <View style={[styles.head, { borderBottomColor: c.border }]}>
           <Text style={{ color: c.text, fontSize: 17, fontWeight: '600', flex: 1 }} numberOfLines={1}>{config?.title}</Text>
           <Pressable onPress={() => finish(undefined)} hitSlop={12} accessibilityRole="button">

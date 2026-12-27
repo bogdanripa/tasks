@@ -4,9 +4,9 @@ import { badRequest } from './errors.js';
 import { fetchError } from './errors.js';
 
 /**
- * Push notifications to people's phones. The Mustered iOS app registers an Expo push token per device;
+ * Push notifications to people's phones. The Mustered mobile app registers an Expo push token per device;
  * notify() stamps a person's notifications with push_at (after the usual quiet period) and the delivery
- * worker calls pushDue() to send whatever is due through Expo's push service, which forwards to APNs.
+ * worker calls pushDue() to send whatever is due through Expo's push service, which forwards to Apple (APNs) or Google (FCM).
  * A device can take everything in the inbox, or only what needs its person (the inbox's "Needs me").
  */
 

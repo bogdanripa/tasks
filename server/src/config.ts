@@ -17,6 +17,16 @@ export const config = {
   production: process.env.NODE_ENV === 'production',
   // Overridable so tests can point routine runs at a fake server.
   routineApiBase: (process.env.ROUTINE_API_BASE ?? 'https://api.anthropic.com').replace(/\/$/, ''),
+  // Sign in with Apple in the iPhone app. The bundle id is what Apple's tokens are for; the key (PEM, or base64
+  // of the PEM) is only needed to revoke access at Apple when someone deletes their account.
+  apple: {
+    bundleId: process.env.APPLE_BUNDLE_ID ?? 'dev.mustered.app',
+    teamId: process.env.APPLE_TEAM_ID ?? '',
+    keyId: process.env.APPLE_KEY_ID ?? '',
+    privateKey: process.env.APPLE_PRIVATE_KEY ?? (process.env.APPLE_PRIVATE_KEY_B64 ? Buffer.from(process.env.APPLE_PRIVATE_KEY_B64, 'base64').toString('utf8') : ''),
+    // Overridable so tests can use a fake Apple.
+    apiBase: (process.env.APPLE_API_BASE ?? 'https://appleid.apple.com').replace(/\/$/, ''),
+  },
   // Agents are pinged only after an item has been quiet this long, so a human can finish editing first.
   agentQuietSeconds: Number(process.env.AGENT_QUIET_SECONDS ?? 120),
   // GitHub App (one per deployment). The key may be given as PEM or base64 of the PEM.

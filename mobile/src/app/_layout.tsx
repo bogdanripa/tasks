@@ -44,6 +44,7 @@ function Root() {
           <Stack.Screen name="board/[org]/[key]/timeline" options={{ title: 'Timeline' }} />
           <Stack.Screen name="item/[org]/[ref]" options={{ title: '' }} />
           <Stack.Screen name="new-item" options={{ presentation: 'modal', title: 'New issue' }} />
+          <Stack.Screen name="new-project" options={{ presentation: 'modal', title: 'New project' }} />
           <Stack.Screen name="link-item" options={{ presentation: 'modal', title: 'Link to another item' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>

@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
-import { Empty, ErrorNote, Loading } from '@/components/ui';
+import { Button, Empty, ErrorNote, Loading } from '@/components/ui';
 import { boardHref } from '@/lib/api';
 import { useFetch } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
@@ -16,8 +16,20 @@ export default function Projects() {
     .map((o) => ({ title: o.name, slug: o.slug, role: o.role, data: (data ?? []).filter((p) => p.orgSlug === o.slug) }))
     .filter((s) => s.data.length || !data);
 
+  const canCreate = !me?.orgs.length || me.orgs.some((o) => o.role !== 'member');
+
   if (!data && !error) return <Loading />;
   return (
+    <>
+    <Stack.Screen
+      options={{
+        headerRight: canCreate ? () => (
+          <Pressable onPress={() => router.push('/new-project')} hitSlop={10} accessibilityRole="button" accessibilityLabel="New project">
+            <Text style={{ color: c.accent, fontSize: 28, lineHeight: 32, paddingHorizontal: 8 }}>+</Text>
+          </Pressable>
+        ) : undefined,
+      }}
+    />
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
       sections={sections}
@@ -26,9 +38,12 @@ export default function Projects() {
       stickySectionHeadersEnabled={false}
       ListHeaderComponent={<View style={{ paddingHorizontal: 16 }}><ErrorNote error={error} /></View>}
       ListEmptyComponent={
-        <Empty title="No projects yet">
-          {me?.orgs.length ? 'Create a project on the web, and it shows up here.' : `You’re not in an organization yet. Create one on the web, or ask a teammate to invite ${me?.email ?? 'your email'}.`}
-        </Empty>
+        <View style={{ paddingHorizontal: 16 }}>
+          <Empty title="No projects yet">
+            {canCreate ? `Create your first project, or ask a teammate to invite ${me?.email ?? 'your email'}.` : 'An admin of your organization can create one, and it shows up here.'}
+          </Empty>
+          {canCreate && <Button title="Create a project" kind="primary" onPress={() => router.push('/new-project')} />}
+        </View>
       }
       renderSectionHeader={({ section }) => (
         <View style={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 6, flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
@@ -61,6 +76,7 @@ export default function Projects() {
         </Pressable>
       )}
     />
+    </>
   );
 }
 

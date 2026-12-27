@@ -1,22 +1,23 @@
 import * as Linking from 'expo-linking';
 import { storage } from './storage';
 import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
 import { pkcePair, randomToken } from './pkce';
 
 /**
  * Sign-in reuses the server's OAuth for MCP clients (server/src/oauth.ts): the app registers itself once per
  * server, sends the person to /oauth/authorize in the system's sign-in sheet (Google, then consent), and swaps
- * the code for a token with PKCE. The token is a personal API key named "Mustered for iOS (connected app)", so
+ * the code for a token with PKCE. The token is a personal API key named "Mustered for iPhone (connected app)" (or Android), so
  * it can be revoked from Settings → Personal API keys like any other.
  */
 
-const CLIENT_NAME = 'Mustered for iOS';
+export const CLIENT_NAME = Platform.OS === 'android' ? 'Mustered for Android' : 'Mustered for iPhone';
 
 /** mustered://oauth in the built app, exp://…/--/oauth in Expo Go. */
 export const redirectUri = () => Linking.createURL('oauth');
 
 async function clientId(server: string, redirect: string) {
-  const storeKey = `mustered.client.${randomSafe(server + ' ' + redirect)}`;
+  const storeKey = `mustered.client.${randomSafe(server + ' ' + redirect + ' ' + CLIENT_NAME)}`;
   const saved = await storage.get(storeKey);
   if (saved) return saved;
   const res = await fetch(`${server}/oauth/register`, {

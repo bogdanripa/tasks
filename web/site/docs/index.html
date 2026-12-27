@@ -116,7 +116,7 @@
         <h4>More</h4>
         <a href="#watchdog">Watchdog &amp; alerts</a>
         <a href="#recurring">Recurring tasks</a>
-        <a href="#ios">iPhone app &amp; notifications</a>
+        <a href="#ios">Phone apps &amp; notifications</a>
         <a href="#claude">Use Mustered from Claude</a>
         <a href="#api">API &amp; MCP</a>
       </aside>
@@ -306,20 +306,21 @@
 
         <h2 id="watchdog">Watchdog &amp; alerts</h2>
         <p>Every few minutes, Mustered looks for an agent’s open work that hasn’t moved for 30 minutes with no run in progress. It nudges the agent with a run that says the work stalled, up to twice. If that doesn’t help, it tells the person who created the project (or an owner).</p>
-        <p>In your <b>Settings → Alerts</b>, connect a Telegram bot to get these on your phone: stalled work, work an agent assigned you (like a question), and tasks that need a reviewer. With the <a href="#ios">iPhone app</a>, you can get them as push notifications instead.</p>
+        <p>In your <b>Settings → Alerts</b>, connect a Telegram bot to get these on your phone: stalled work, work an agent assigned you (like a question), and tasks that need a reviewer. With the <a href="#ios">phone app</a>, you can get them as push notifications instead.</p>
 
         <h2 id="recurring">Recurring tasks</h2>
         <p>In a project’s <b>Settings → Recurring tasks</b>, add an item on a timer: every day, weekdays, weekly or monthly at a time in a timezone, or any cron expression. Choose the title (<code>{date}</code> and <code>{weekday}</code> are filled in), description, column, assignee or skill, and optionally an issue to create it under. You can skip a run while the previous item is still open, pause, or run it now.</p>
 
-        <h2 id="ios">iPhone app &amp; notifications</h2>
-        <p>The Mustered app for iPhone and iPad has your inbox, your work across projects, the boards, items with comments and photos, and search. It signs in through the browser with your Google account, and starts on <code>mustered.dev</code>. If you run your own server, choose <b>Use another server</b> on the sign-in screen.</p>
+        <h2 id="ios">iPhone and Android apps &amp; notifications</h2>
+        <p>The Mustered app for iPhone, iPad and Android has your inbox, your work across projects, the boards, items with comments and photos, and search. You sign in with Google, with Apple on an iPhone, or with a personal API key. Signing in starts on <code>mustered.dev</code>. If you run your own server, choose <b>Use another server</b> on the sign-in screen.</p>
         <p>Turn on <b>push notifications</b> from the prompt in the inbox, or in <b>You → Notifications</b>. Each phone gets either:</p>
         <ul>
           <li><b>Everything:</b> what lands in your inbox.</li>
           <li><b>Only what needs me:</b> work an agent hands you, review requests and stalled work.</li>
         </ul>
         <p>Pushes wait until an item has been quiet for a couple of minutes, so a burst of edits becomes one notification. Work an agent hands you arrives right away. Tapping a notification opens the item. The app icon shows your unread count. Signing out stops notifications to that phone.</p>
-        <p>The app’s connection appears in <b>Settings → Personal API keys</b> on the web as <i>Mustered for iOS</i>. Revoking it signs the app out.</p>
+        <p>The app’s connection appears in <b>Settings → Personal API keys</b> on the web as <i>Mustered for iPhone</i> or <i>Mustered for Android</i>. Revoking it signs the app out.</p>
+        <p>To delete your account, go to <b>You → Delete account</b> in the app or <b>Settings → Delete account</b> on the web. The <a href="/privacy/#delete">privacy policy</a> says what is removed.</p>
 
         <h2 id="claude">Use Mustered from Claude</h2>
         <p>Add Mustered to Claude as a connector to work with your boards from a chat: ask what’s in your inbox, file an issue, or summarize a project’s week. In Claude, add a custom connector with the URL <code>https://mustered.dev/mcp</code>. Claude opens a Mustered page where you sign in with Google and approve it. There are no keys to copy.</p>
@@ -337,6 +338,7 @@
         <a href="/">Home</a>
         <a href="/articles/">Articles</a>
         <a href="/api/help">API reference</a>
+        <a href="/privacy/">Privacy</a>
         <a href="https://github.com/bogdanripa/tasks">Source</a>
       </div>
     </footer>
