@@ -703,6 +703,8 @@ export function apiRoutes(app: FastifyInstance) {
         if ((e as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') throw badRequest(`Image exceeds the ${config.images.maxBytes}-byte limit`);
         throw e;
       }
+      // toBuffer() can return before the parser has flagged the cut-off file, which would store a broken image.
+      if (file.file.truncated || data.length >= config.images.maxBytes) throw badRequest(`Image exceeds the ${config.images.maxBytes}-byte limit`);
     } else {
       if (!body.data || !body.mimeType) throw badRequest('Provide multipart/form-data, or JSON {data, mimeType}');
       data = Buffer.from(body.data, 'base64');
