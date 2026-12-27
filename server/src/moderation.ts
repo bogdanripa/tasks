@@ -1,13 +1,14 @@
 import { afterCommit, mutate, sql, type Db } from './db.js';
 import type { Actor } from './auth.js';
+import { telegram } from './alerts.js';
 import { config } from './config.js';
 import { resolveItem } from './domain.js';
 import { badRequest, HttpError, notFound } from './errors.js';
 import { sendEmail } from './mailer.js';
 
 /**
- * Terms of use, reports and blocks. Reports go to whoever runs this server (REPORTS_EMAIL), not to the
- * organization's admins, who may be the ones being reported.
+ * Terms of use, reports and blocks. Reports go to whoever runs this server (REPORTS_EMAIL, or their
+ * Telegram chat), not to the organization's admins, who may be the ones being reported.
  */
 
 /** Change it together with the date on /terms/ when the terms change enough to ask people again. */
@@ -107,26 +108,29 @@ export async function report(actor: Actor, r: ReportInput) {
       insert into reports (reporter_id, kind, reason, details, org_id, item_id, comment_id, reported_id, excerpt)
       values (${actor.id}, ${r.kind}, ${r.reason}, ${details}, ${s.orgId}, ${s.itemId}, ${s.commentId}, ${s.reportedId}, ${excerpt})
       returning id`;
-    afterCommit(tx, async () => {
-      if (!config.reportsEmail) return console.warn('report', row.id, 'saved, but REPORTS_EMAIL isn’t set, so nobody was emailed');
-      try {
-        await sendEmail({
-          to: config.reportsEmail,
-          subject: `Mustered report: ${r.kind}, ${r.reason}`,
-          text: [
-            `Report ${row.id}`,
-            `What: ${r.kind} (${s.where})`,
-            `Reason: ${r.reason}`,
-            `Reported account: ${s.reportedId}`,
-            `Reported by: ${actor.id}`,
-            ...(details ? ['', 'What they said:', details] : []),
-            ...(excerpt ? ['', 'The content:', excerpt] : []),
-          ].join('\n'),
-        });
-      } catch (e) {
-        console.error('report email', row.id, (e as Error).message);
-      }
-    });
+    const title = `Mustered report: ${r.kind}, ${r.reason}`;
+    const text = [
+      `Report ${row.id}`,
+      `What: ${r.kind} (${s.where})`,
+      `Reason: ${r.reason}`,
+      `Reported account: ${s.reportedId}`,
+      `Reported by: ${actor.id}`,
+      ...(details ? ['', 'What they said:', details] : []),
+      ...(excerpt ? ['', 'The content:', excerpt] : []),
+    ].join('\n');
+    afterCommit(tx, () => sendReport(row.id, title, text));
     return { id: row.id as string };
   });
+}
+
+/** Tell whoever runs the server. The report is already saved, so a failure is only logged. */
+async function sendReport(id: string, title: string, text: string) {
+  const { reportsEmail: to, reportsTelegram: tg } = config;
+  if (!to && !tg) return console.warn('report', id, 'saved, but neither REPORTS_EMAIL nor Telegram is set, so nobody was told');
+  const sent = await Promise.allSettled([
+    to ? sendEmail({ to, subject: title, text }) : null,
+    // Telegram refuses messages over 4096 characters.
+    tg ? telegram(tg.botToken, 'sendMessage', { chat_id: tg.chatId, text: `🚩 ${title}\n\n${text}`.slice(0, 4000), disable_web_page_preview: true }) : null,
+  ]);
+  for (const s of sent) if (s.status === 'rejected') console.error('report', id, (s.reason as Error).message);
 }

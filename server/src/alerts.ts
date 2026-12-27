@@ -15,7 +15,7 @@ export const isAlert = (reason: string, actor: { kind: string }) => ALERT_REASON
 // Overridable so tests can use a fake Telegram.
 const TELEGRAM = (process.env.TELEGRAM_API_BASE ?? 'https://api.telegram.org').replace(/\/$/, '');
 
-async function telegram(token: string, method: string, body: unknown) {
+export async function telegram(token: string, method: string, body: unknown) {
   let res: Response;
   try {
     res = await fetch(`${TELEGRAM}/bot${token}/${method}`, {
