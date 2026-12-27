@@ -64,7 +64,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Load what's stored, then who we are.
   useEffect(() => {
     (async () => {
-      const [t, s] = await Promise.all([storage.get(TOKEN), storage.get(SERVER)]);
+      // If the phone's secure storage can't be read, show sign-in rather than stay on the splash screen.
+      const [t, s] = await Promise.all([storage.get(TOKEN), storage.get(SERVER)]).catch((e) => {
+        console.warn('Could not read the saved session', e);
+        return [null, null];
+      });
       const srv = s ?? DEFAULT_SERVER;
       setServer(srv);
       configureApi(srv, () => tokenRef.current, () => void signOut());
