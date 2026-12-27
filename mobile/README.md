@@ -47,14 +47,12 @@ When something lands in your inbox, the server sends a push through [Expo's push
 - **App:** `src/lib/push.ts` gets this phone's Expo push token and registers it with `POST /api/me/push-devices`. Sign-out removes it.
 - **Server:** `server/src/push.ts`. The delivery worker sends what's due and drops devices Apple says are gone. Set `EXPO_ACCESS_TOKEN` if you turn on *enhanced push security* in your Expo account.
 
-Push needs an EAS project and a real build. Expo Go and the simulator can't receive them:
+Push needs a real build and a real phone. Expo Go and the simulator can't receive it. Expo sends with two credentials, both stored at expo.dev under the project's **Credentials**:
 
-```bash
-npx eas-cli@latest init      # adds extra.eas.projectId to app.json
-npx eas-cli@latest build --platform ios --profile preview
-```
+- **iPhone:** an Apple push key (`.p8`) from the Apple developer site. Mustered's only works for `dev.mustered.app`, in Apple's production environment, so it covers TestFlight and the App Store but not builds run straight from Xcode.
+- **Android:** an FCM V1 service account key from the Firebase project. The app also needs that project's `google-services.json` in `mobile/` before `npx expo prebuild`; `app.config.js` picks it up. It's git-ignored, and without it the app builds but can't get pushes.
 
-EAS creates the APNs key for the bundle id the first time you build. Until `eas init` has run, the switch in **You → Notifications** explains why it's off.
+If you publish under your own Apple or Expo account, run `npx eas-cli@latest init` to get your own project id.
 
 ## Run it on your phone
 

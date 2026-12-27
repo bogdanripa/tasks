@@ -20,9 +20,11 @@ export function useFetch<T>(path: string | null, opts: { poll?: number; paused?:
     pausedRef.current = opts.paused;
   });
 
+  const loadedAt = useRef(0);
   const load = useCallback(async () => {
     const p = pathRef.current;
     if (!p) return;
+    loadedAt.current = Date.now();
     try {
       const data = await get<T>(p);
       if (pathRef.current === p) setState({ path: p, data, error: null });
@@ -35,12 +37,10 @@ export function useFetch<T>(path: string | null, opts: { poll?: number; paused?:
     load();
   }, [path, load]);
 
-  const focused = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      // Skip the very first focus: the effect above already loaded.
-      if (focused.current) load();
-      focused.current = true;
+      // Not when the effect above has just loaded. A tab's first focus can come long after that: iOS mounts all tabs at launch.
+      if (Date.now() - loadedAt.current > 1000) load();
       if (!opts.poll) return;
       const t = setInterval(() => AppState.currentState === 'active' && !pausedRef.current && load(), opts.poll);
       return () => clearInterval(t);

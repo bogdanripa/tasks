@@ -13,21 +13,21 @@ export function useKeyboardRoom(scroll?: RefObject<ScrollViewInstance | null>, y
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout>;
+    let timers: ReturnType<typeof setTimeout>[] = [];
     const show = Keyboard.addListener('keyboardDidShow', (e) => {
       setHeight(e.endCoordinates.height);
-      clearTimeout(t);
-      // After the extra space is laid out.
-      t = setTimeout(() => {
+      timers.forEach(clearTimeout);
+      const reveal = () =>
         TextInput.State.currentlyFocusedInput()?.measureInWindow((_x, top, _w, h) => {
           const hidden = top + h + BELOW - e.endCoordinates.screenY;
-          if (hidden > 0) scroll?.current?.scrollTo({ y: (y?.current ?? 0) + hidden, animated: true });
+          if (hidden > 1) scroll?.current?.scrollTo({ y: (y?.current ?? 0) + hidden, animated: true });
         });
-      }, 100);
+      // Once the extra space is laid out, and again in case Android's own scroll to the field came in between.
+      timers = [setTimeout(reveal, 100), setTimeout(reveal, 600)];
     });
     const hide = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
     return () => {
-      clearTimeout(t);
+      timers.forEach(clearTimeout);
       show.remove();
       hide.remove();
     };

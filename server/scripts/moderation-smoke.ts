@@ -1,6 +1,9 @@
 // Terms of use, reports and blocks, against a running server with DEV_LOGIN=1.
 // Usage: npx tsx scripts/moderation-smoke.ts [baseUrl]
+// Give both this and the server TELEGRAM_BOT_TOKEN=test TELEGRAM_CHAT_ID=42, and the server
+// TELEGRAM_API_BASE=http://localhost:4564, to also check that reports reach Telegram.
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import postgres from 'postgres';
 
 const db = postgres(process.env.DATABASE_URL ?? 'postgres://tasks:tasks@localhost:5434/tasks', { onnotice: () => {} });
@@ -63,9 +66,24 @@ await ok('POST', `/api/comments/${ref}`, bob, { body: 'Third from Bob' });
 assert.equal((await ok('GET', '/api/me', ann)).unread, 1, 'back after unblocking');
 
 // ---- reports ----
+const messages: { chat_id: string; text: string }[] = [];
+const telegram = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    messages.push(JSON.parse(body));
+    res.end(JSON.stringify({ ok: true }));
+  });
+});
+if (process.env.TELEGRAM_BOT_TOKEN) await new Promise<void>((r) => telegram.listen(4564, r));
 const rep = await ok('POST', '/api/reports', ann, { kind: 'comment', commentId: c1.id, reason: 'harassment', details: 'Please look' });
 const [row] = await db`select * from reports where id = ${rep.id}`;
 assert.equal(row.reported_id, bob.id);
+if (telegram.listening) {
+  for (let i = 0; i < 50 && !messages.length; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(messages[0]?.chat_id, '42');
+  assert.match(messages[0].text, /comment, harassment[\s\S]*Please look[\s\S]*First from Bob/);
+}
 assert.equal(row.excerpt, 'First from Bob');
 await ok('POST', '/api/reports', bob, { kind: 'item', ref, reason: 'spam' });
 await ok('POST', '/api/reports', ann, { kind: 'person', accountId: bob.id, reason: 'other' });
@@ -86,4 +104,5 @@ await ok('DELETE', '/api/me', ann, { confirm: 'DELETE' });
 assert.equal((await db`select 1 from user_blocks where account_id = ${ann.id}`).length, 0);
 
 console.log('moderation smoke: ok');
+telegram.close();
 await db.end();
