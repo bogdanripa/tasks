@@ -1,8 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventRow } from '@/components/EventRow';
 import { memberOptions } from '@/components/ItemRow';
@@ -13,6 +13,7 @@ import { api, itemHref, serverUrl, boardHref } from '@/lib/api';
 import { linkVerb, shortRef, timeAgo } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
 import { attachImage } from '@/lib/images';
+import { useKeyboardRoom } from '@/lib/keyboard';
 import { useSession } from '@/lib/session';
 import { radius, useColors } from '@/lib/theme';
 import type { Item, ItemDetail, Link, Member } from '@/lib/types';
@@ -31,6 +32,9 @@ export default function ItemScreen() {
   const [opError, setOpError] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
   const [historyAll, setHistoryAll] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const scrollY = useRef(0);
+  const keyboard = useKeyboardRoom(scroll, scrollY);
 
   if (error && !data) return <View style={{ padding: 16 }}><ErrorNote error={error} /></View>;
   if (!data) return <Loading />;
@@ -172,12 +176,15 @@ export default function ItemScreen() {
       />
       {sheet.element}
       <ScrollView
+        ref={scroll}
+        scrollEventThrottle={100}
+        onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
         contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets
+        automaticallyAdjustKeyboardInsets={keyboard.adjust}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
-        contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 48 + keyboard.room }}
       >
         <View style={styles.crumbs}>
           <Pressable onPress={() => router.push(boardHref(org, project.key))} hitSlop={6}>
