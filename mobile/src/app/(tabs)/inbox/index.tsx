@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { PushPrompt } from '@/components/PushPrompt';
 import { ReplySheet, type ReplyTo } from '@/components/ReplySheet';
-import { SwipeRow, swipeA11y, type SwipeAction } from '@/components/SwipeRow';
+import { SwipeRow, type SwipeAction } from '@/components/SwipeRow';
 import { Avatar, Empty, ErrorNote, HeaderAdd, KindBadge, Loading, Segmented, TypeDot } from '@/components/ui';
 import { api, itemHref } from '@/lib/api';
 import { needsMe, plainText, REASONS, shortRef, timeAgo } from '@/lib/format';
@@ -97,42 +97,39 @@ export default function Inbox() {
             data?.length ? <Empty title="Nothing matches">Try another filter.</Empty> : <Empty title="All caught up">Assignments, comments and hand-offs show up here.</Empty>
           }
           renderItem={({ item: n }) => (
-            <SwipeRow actions={actions(n)}>
-              <Pressable
-                {...swipeA11y(actions(n))}
-                onPress={() => {
-                  if (!n.readAt) read([Number(n.id)]);
-                  if (n.itemRef) router.push(itemHref(n.itemRef));
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`${n.readAt ? '' : 'Unread. '}${n.actorName} ${REASONS[n.reason] ?? n.reason}${n.itemRef ? ` on ${shortRef(n.itemRef)}, ${n.itemTitle}` : ''}, ${timeAgo(n.createdAt)}`}
-                style={({ pressed }) => [styles.row, { borderBottomColor: c.border, backgroundColor: pressed ? c.surface2 : n.readAt ? c.bg : c.surface }]}
-              >
-                <View style={{ width: 8, alignItems: 'center', paddingTop: 10 }}>
-                  {!n.readAt && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.brand }} />}
+            <SwipeRow
+              actions={actions(n)}
+              onPress={() => {
+                if (!n.readAt) read([Number(n.id)]);
+                if (n.itemRef) router.push(itemHref(n.itemRef));
+              }}
+              accessibilityLabel={`${n.readAt ? '' : 'Unread. '}${n.actorName} ${REASONS[n.reason] ?? n.reason}${n.itemRef ? ` on ${shortRef(n.itemRef)}, ${n.itemTitle}` : ''}, ${timeAgo(n.createdAt)}`}
+              style={({ pressed }) => [styles.row, { borderBottomColor: c.border, backgroundColor: pressed ? c.surface2 : n.readAt ? c.bg : c.surface }]}
+            >
+              <View style={{ width: 8, alignItems: 'center', paddingTop: 10 }}>
+                {!n.readAt && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.brand }} />}
+              </View>
+              <Avatar name={n.actorName} kind={n.actorKind} size={34} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ color: c.text, fontWeight: '600', fontSize: 15, flexShrink: 1 }} numberOfLines={1}>{n.actorName}</Text>
+                  <KindBadge kind={n.actorKind} />
+                  <View style={{ flex: 1 }} />
+                  <Text style={{ color: c.muted, fontSize: 13 }}>{timeAgo(n.createdAt)}</Text>
                 </View>
-                <Avatar name={n.actorName} kind={n.actorKind} size={34} />
-                <View style={{ flex: 1, gap: 3 }}>
+                {n.itemRef && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={{ color: c.text, fontWeight: '600', fontSize: 15, flexShrink: 1 }} numberOfLines={1}>{n.actorName}</Text>
-                    <KindBadge kind={n.actorKind} />
-                    <View style={{ flex: 1 }} />
-                    <Text style={{ color: c.muted, fontSize: 13 }}>{timeAgo(n.createdAt)}</Text>
+                    {n.itemType && <TypeDot type={n.itemType} size={7} />}
+                    <Text style={{ color: c.muted, fontSize: 13, flex: 1 }} numberOfLines={1}>
+                      <Text style={{ fontWeight: '600' }}>{shortRef(n.itemRef)}</Text> · {n.itemTitle}
+                    </Text>
                   </View>
-                  {n.itemRef && (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      {n.itemType && <TypeDot type={n.itemType} size={7} />}
-                      <Text style={{ color: c.muted, fontSize: 13, flex: 1 }} numberOfLines={1}>
-                        <Text style={{ fontWeight: '600' }}>{shortRef(n.itemRef)}</Text> · {n.itemTitle}
-                      </Text>
-                    </View>
-                  )}
-                  <Text style={{ color: n.readAt ? c.muted : c.text, fontSize: 15 }} numberOfLines={2}>
-                    {REASONS[n.reason] ?? n.reason}
-                    {n.eventType === 'comment.created' && n.eventData?.excerpt ? `: ${plainText(n.eventData.excerpt)}` : ''}
-                  </Text>
-                </View>
-              </Pressable>
+                )}
+                <Text style={{ color: n.readAt ? c.muted : c.text, fontSize: 15 }} numberOfLines={2}>
+                  {REASONS[n.reason] ?? n.reason}
+                  {n.eventType === 'comment.created' && n.eventData?.excerpt ? `: ${plainText(n.eventData.excerpt)}` : ''}
+                </Text>
+              </View>
             </SwipeRow>
           )}
         />
