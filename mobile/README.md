@@ -23,6 +23,7 @@ The Mustered app for iPhone, iPad and Android: an [Expo](https://expo.dev) (Reac
   - Also on this screen: history, *Start now*, the live run on the web, a link to share, and delete.
 - **Search** across every project. Before you type, it lists what you opened recently.
 - Boards refresh every 10 s, items every 15 s and the inbox every 30 s, as long as the screen is open.
+- Opening the app shows the view you had open last: a tab, a board or a timeline. An issue isn't reopened; you get the view you opened it from. Signing out forgets it.
 - Light and dark mode use the web app's palette.
 
 Settings for organizations, projects, agents, connectors and schedules stay on the web. The *You* tab links there.

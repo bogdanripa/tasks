@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
@@ -8,6 +8,7 @@ import { TermsGate } from '@/components/TermsGate';
 import { SessionProvider, useSession } from '@/lib/session';
 import { useColors } from '@/lib/theme';
 import { api, itemHref } from '@/lib/api';
+import { rememberView } from '@/lib/lastView';
 import { clearTapped, useTapped } from '@/lib/push';
 
 SplashScreen.preventAutoHideAsync();
@@ -36,6 +37,7 @@ function Root() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style="auto" />
+      {signedIn && <RememberView />}
       {signedIn && <OpenTapped />}
       {signedIn && <TermsGate />}
       <Stack screenOptions={{ headerTintColor: c.accent, headerTitleStyle: { color: c.text }, contentStyle: { backgroundColor: c.bg }, headerBackButtonDisplayMode: 'minimal' }}>
@@ -57,18 +59,26 @@ function Root() {
   );
 }
 
+/** Remembers the view on screen, for the next launch. */
+function RememberView() {
+  const path = usePathname();
+  useEffect(() => rememberView(path), [path]);
+  return null;
+}
+
 /** A tapped push notification opens its item and marks it read. */
 function OpenTapped() {
   const tapped = useTapped();
+  const launching = usePathname() === '/'; // the index route is still opening the first view, which would land on top of the item
   const router = useRouter();
   const { refreshMe } = useSession();
   const handled = useRef<string | null>(null);
   useEffect(() => {
-    if (!tapped || handled.current === tapped.key) return;
+    if (!tapped || launching || handled.current === tapped.key) return;
     handled.current = tapped.key;
     clearTapped();
     if (tapped.notificationId) api('POST', '/api/inbox/read', { ids: [Number(tapped.notificationId)] }).then(refreshMe, () => {});
     router.push(tapped.ref ? (itemHref(tapped.ref) as never) : ('/inbox' as never));
-  }, [tapped, router, refreshMe]);
+  }, [tapped, launching, router, refreshMe]);
   return null;
 }
