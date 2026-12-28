@@ -7,9 +7,9 @@ import { badRequest, fetchError } from './errors.js';
 /**
  * Alerts reach a person outside the inbox, on their own Telegram bot and chat, for what needs them: the
  * watchdog giving up on stalled work, and questions or tasks an agent hands them (including out-of-credits
- * top-ups). Everything else stays in the inbox.
+ * top-ups) or mention them on. Everything else stays in the inbox.
  */
-export const ALERT_REASONS = new Set(['stalled', 'assigned', 'needs_reviewer']);
+export const ALERT_REASONS = new Set(['stalled', 'assigned', 'needs_reviewer', 'mentioned']);
 export const isAlert = (reason: string, actor: { kind: string }) => ALERT_REASONS.has(reason) && (reason === 'stalled' || actor.kind === 'agent');
 
 // Overridable so tests can use a fake Telegram.
@@ -67,7 +67,9 @@ export async function sendAlert(n: {
       ? `⚠️ Needs you: ${what} is stuck in ${d.status} (${d.idleMinutes} min, ${d.why ?? 'stalled'}).\n${link}`
       : n.reason === 'needs_reviewer'
         ? `👀 ${what} needs a reviewer.\n${link}`
-        : `🙋 ${n.actorName} handed you ${what}.\n${link}`;
+        : n.reason === 'mentioned'
+          ? `💬 ${n.actorName} mentioned you on ${what}${d.excerpt ? `: ${d.excerpt}` : ''}\n${link}`
+          : `🙋 ${n.actorName} handed you ${what}.\n${link}`;
   try {
     await telegram(decrypt(n.telegramBotTokenEnc), 'sendMessage', { chat_id: n.telegramChatId, text, disable_web_page_preview: true });
     return null;

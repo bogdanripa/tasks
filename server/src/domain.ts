@@ -8,6 +8,7 @@ import { isAlert } from './alerts.js';
 import { agentReady, PIPELINE_TEMPLATE, seedStarterAgents, STARTER_AGENTS } from './starter.js';
 import { canUseTools } from './llm.js';
 import { emailAssignment } from './assignmentMail.js';
+import { findMentions } from './mentions.js';
 
 export type Role = 'owner' | 'admin' | 'member';
 export type ItemType = 'issue' | 'task';
@@ -147,7 +148,7 @@ export async function emit(tx: Db, e: EventInput): Promise<number> {
  */
 const SELF_NOTIFY = new Set(['assigned', 'unblocked', 'all_tasks_done', 'triggered_item_done', 'stalled']);
 
-async function notify(tx: Db, accountId: string | null | undefined, eventId: number, itemId: string | null, reason: string, actor: Actor) {
+async function notify(tx: Db, accountId: string | null | undefined, eventId: number, itemId: string | null, reason: string, actor: Actor, opts: { silent?: boolean } = {}) {
   if (!accountId) return;
   if (accountId === actor.id && !(actor.kind === 'agent' && SELF_NOTIFY.has(reason))) return;
   // The quiet period lets a person finish a burst of edits. An agent's changes don't need it: they're held
@@ -158,7 +159,8 @@ async function notify(tx: Db, accountId: string | null | undefined, eventId: num
   // An agent's comments are notes on its work (it may add several while figuring things out): they reach
   // people's inboxes but never start another agent's run. Hand-offs go through tasks and statuses.
   // Tasks added under an issue are news for its owner, not work: it's woken when they're all done.
-  const wakes = !(reason === 'commented' && actor.kind === 'agent') && reason !== 'task_added';
+  // The same goes for a mention in one. `silent` changes (a new due date) are in the agent's inbox, and in its next run.
+  const wakes = !opts.silent && !((reason === 'commented' || reason === 'mentioned') && actor.kind === 'agent') && reason !== 'task_added';
   const [row] = await tx`
     insert into notifications (account_id, event_id, item_id, reason, delivery_status, next_attempt_at, push_at)
     select a.id, ${eventId}, ${itemId}, ${reason},
@@ -184,6 +186,20 @@ async function notify(tx: Db, accountId: string | null | undefined, eventId: num
       update notifications set push_at = greatest(push_at, now() + ${quiet}::interval)
       where account_id = ${accountId} and item_id = ${itemId} and push_at is not null and pushed_at is null`;
   }
+}
+
+/**
+ * Tell the members `text` mentions, except those `before` already did (editing a description doesn't ping
+ * everyone in it again). Call it before the general notifications: one per person per event, the first wins.
+ * An agent that isn't assigned the item gets it in its inbox (and webhook), but a run needs the assignment.
+ */
+async function notifyMentions(tx: Db, item: { id: string; orgId: string }, eventId: number, text: string, actor: Actor, before = '') {
+  if (!text.includes('@')) return;
+  const members = (await tx`
+    select a.id, a.name from memberships m join accounts a on a.id = m.account_id
+    where m.org_id = ${item.orgId} and a.deactivated_at is null`) as unknown as { id: string; name: string }[];
+  const known = new Set(findMentions(before, members));
+  for (const id of findMentions(text, members)) if (!known.has(id)) await notify(tx, id, eventId, item.id, 'mentioned', actor);
 }
 
 // ---------- skills & routing ----------
@@ -822,6 +838,32 @@ export async function listProjects(actor: Actor) {
 
 // ---------- items ----------
 
+export const PRIORITIES = ['urgent', 'high', 'medium', 'low'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+/** Agents and scripts write these by hand: any case, and "" or "none" clears. */
+function normalizePriority(raw: string | null): Priority | null {
+  const p = raw?.trim().toLowerCase();
+  if (!p || p === 'none') return null;
+  if (!PRIORITIES.includes(p as Priority)) throw badRequest(`Unknown priority "${raw}". Use ${PRIORITIES.join(', ')} or none`);
+  return p as Priority;
+}
+
+function normalizeDueOn(raw: string | null): string | null {
+  const day = raw?.trim();
+  if (!day || day.toLowerCase() === 'none') return null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T00:00:00Z`) : null;
+  // Out-of-range days roll over (2026-02-30 becomes March 2), so compare.
+  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day) throw badRequest(`"${raw}" isn't a date. Use YYYY-MM-DD`);
+  return day;
+}
+
+/** What to do first: overdue or due within a week (soonest first), then by priority, then what changed last. */
+const workOrder = sql`
+  case when v.due_on <= current_date + 7 then v.due_on end nulls last,
+  array_position(array['urgent', 'high', 'medium', 'low'], v.priority) nulls last,
+  v.updated_at desc`;
+
 const doneColumn = (p: Row) => p.columns[p.columns.length - 1] as string;
 
 /** True while an agent run on the item is active (fired, not finished, token used recently). */
@@ -840,7 +882,7 @@ export const workingColumn = (columns: string[]) => columns.find((c) => /^(in[ -
 
 export async function listItems(project: Row, f: { status?: string; type?: ItemType; assigneeId?: string; open?: boolean } = {}) {
   return sql`
-    select v.id, v.ref, v.number, v.type, v.title, v.status, v.position, v.assignee_id, v.assignee_name, v.assignee_kind, v.skill,
+    select v.id, v.ref, v.number, v.type, v.title, v.status, v.position, v.assignee_id, v.assignee_name, v.assignee_kind, v.skill, v.priority, v.due_on,
            ${workingSql(sql`v.id`)} as working, ${workingRunSql(sql`v.id`)} as working_run, ${blockersSql(sql`v.id`)} as blocked_by,
            -- An update waiting for the assigned agent: when its run is due (quiet period, or the agent is busy).
            (select min(n.next_attempt_at) from notifications n
@@ -861,12 +903,12 @@ export async function listItems(project: Row, f: { status?: string; type?: ItemT
 
 export async function assignedTo(actor: Actor, accountId: string, includeDone = false) {
   return sql`
-    select v.ref, v.type, v.title, v.status, v.done, v.updated_at, par.ref as parent_ref
+    select v.ref, v.type, v.title, v.status, v.done, v.priority, v.due_on, v.updated_at, par.ref as parent_ref
     from item_view v
     join memberships m on m.org_id = v.org_id and m.account_id = ${actor.id}
     left join item_view par on par.id = v.parent_id
     where v.assignee_id = ${accountId} ${includeDone ? sql`` : sql`and v.closed_at is null`}
-    order by v.updated_at desc limit 200`;
+    order by ${workOrder} limit 200`;
 }
 
 /**
@@ -883,13 +925,13 @@ export async function work(actor: Actor, assignee: string) {
     : sql`v.assignee_id = ${assignee}`;
   const [items, members] = await Promise.all([
     sql`
-      select v.ref, v.type, v.title, v.status, v.done, v.updated_at, v.assignee_name, v.assignee_kind, par.ref as parent_ref,
+      select v.ref, v.type, v.title, v.status, v.done, v.priority, v.due_on, v.updated_at, v.assignee_name, v.assignee_kind, par.ref as parent_ref,
              ${workingSql(sql`v.id`)} as working
       from item_view v
       join memberships m on m.org_id = v.org_id and m.account_id = ${actor.id}
       left join item_view par on par.id = v.parent_id
       where v.closed_at is null and ${who}
-      order by v.updated_at desc limit 200`,
+      order by ${workOrder} limit 200`,
     sql`
       select distinct a.id, a.name, a.kind from memberships mine
       join memberships m on m.org_id = mine.org_id join accounts a on a.id = m.account_id
@@ -907,6 +949,9 @@ export type CreateItemInput = {
   status?: string;
   triggeredBy?: string;
   skill?: string | null;
+  priority?: string | null;
+  /** YYYY-MM-DD */
+  dueOn?: string | null;
   /** Set when a recurring schedule created the item; shown in its history. */
   schedule?: string;
 };
@@ -926,6 +971,8 @@ export async function createItem(actor: Actor, project: Row, input: CreateItemIn
   // New items start in the first column that isn't Backlog: Backlog is parked work and never wakes agents.
   const status = input.status ?? (project.columns[0].toLowerCase() === 'backlog' && project.columns.length > 2 ? project.columns[1] : project.columns[0]);
   const skill = input.skill ? normalizeSkill(input.skill) : null;
+  const priority = normalizePriority(input.priority ?? null);
+  const dueOn = normalizeDueOn(input.dueOn ?? null);
   if (!project.columns.includes(status)) throw badRequest(`Unknown status "${status}". Columns: ${project.columns.join(', ')}`);
 
   return mutate(async (tx) => {
@@ -933,19 +980,20 @@ export async function createItem(actor: Actor, project: Row, input: CreateItemIn
     const [{ n }] = await tx`update projects set next_number = next_number + 1 where id = ${project.id} returning next_number - 1 as n`;
     const [{ pos }] = await tx`select coalesce(max(position), 0) + 1 as pos from items where project_id = ${project.id} and status = ${status}`;
     const [item] = await tx`
-      insert into items (project_id, number, type, parent_id, title, body, status, position, assignee_id, created_by, closed_at, skill)
+      insert into items (project_id, number, type, parent_id, title, body, status, position, assignee_id, created_by, closed_at, skill, priority, due_on)
       values (${project.id}, ${n}, ${input.type}, ${parent?.id ?? null}, ${title}, ${input.body ?? ''}, ${status}, ${pos},
-              ${assignee?.id ?? null}, ${actor.id}, ${status === doneColumn(project) ? tx`now()` : null}, ${skill})
+              ${assignee?.id ?? null}, ${actor.id}, ${status === doneColumn(project) ? tx`now()` : null}, ${skill}, ${priority}, ${dueOn})
       returning id`;
     const ref = `${project.orgSlug}/${project.key}-${n}`;
     const ev = await emit(tx, {
       orgId: project.orgId, projectId: project.id, itemId: item.id, actorId: actor.id, type: 'item.created',
-      data: { ref, type: input.type, title, status, parentRef: parent?.ref, assignee: assignee?.name, triggeredBy: trigger?.ref, schedule: input.schedule, skill: skill ?? undefined },
+      data: { ref, type: input.type, title, status, parentRef: parent?.ref, assignee: assignee?.name, triggeredBy: trigger?.ref, schedule: input.schedule, skill: skill ?? undefined, priority: priority ?? undefined, dueOn: dueOn ?? undefined },
     });
     if (assignee) {
       await notify(tx, assignee.id, ev, item.id, 'assigned', actor);
       emailAssignment(tx, actor, { itemId: item.id, assigneeId: assignee.id, previousAssigneeId: null });
     }
+    await notifyMentions(tx, { id: item.id, orgId: project.orgId }, ev, input.body ?? '', actor);
     if (parent) {
       const pev = await emit(tx, {
         orgId: project.orgId, projectId: project.id, itemId: parent.id, actorId: actor.id, type: 'task.added', data: { ref, title },
@@ -998,7 +1046,7 @@ export async function removeLink(actor: Actor, linkId: string) {
   });
 }
 
-export type ItemPatch = { title?: string; body?: string; status?: string; assignee?: string | null; position?: number; skill?: string | null };
+export type ItemPatch = { title?: string; body?: string; status?: string; assignee?: string | null; position?: number; skill?: string | null; priority?: string | null; dueOn?: string | null };
 
 export async function updateItem(actor: Actor, ref: string, patch: ItemPatch) {
   const item = await resolveItem(actor, ref);
@@ -1024,6 +1072,10 @@ export async function updateItem(actor: Actor, ref: string, patch: ItemPatch) {
     if (assignee !== undefined && (assignee?.id ?? null) !== item.assigneeId) changes.assignee = [item.assigneeName, assignee?.name ?? null];
     const skill = patch.skill === undefined ? undefined : patch.skill ? normalizeSkill(patch.skill) : null;
     if (skill !== undefined && skill !== item.skill) changes.skill = [item.skill, skill];
+    const priority = patch.priority === undefined ? item.priority : normalizePriority(patch.priority);
+    if (priority !== item.priority) changes.priority = [item.priority, priority];
+    const dueOn = patch.dueOn === undefined ? item.dueOn : normalizeDueOn(patch.dueOn);
+    if (dueOn !== item.dueOn) changes.dueOn = [item.dueOn, dueOn];
     const moved = patch.position !== undefined && patch.position !== item.position;
     if (Object.keys(changes).length === 0 && !moved) {
       // A run "setting" the status the task already has (e.g. Done again) still means it's finished.
@@ -1046,6 +1098,8 @@ export async function updateItem(actor: Actor, ref: string, patch: ItemPatch) {
         position = ${position ?? item.position},
         assignee_id = ${assignee === undefined ? item.assigneeId : (assignee?.id ?? null)},
         skill = ${skill === undefined ? item.skill : skill},
+        priority = ${priority},
+        due_on = ${dueOn},
         closed_at = ${status === done ? (item.closedAt ?? new Date()) : null},
         updated_at = now()
       where id = ${item.id}`;
@@ -1063,8 +1117,12 @@ export async function updateItem(actor: Actor, ref: string, patch: ItemPatch) {
     // Moving into the working column is "started", not "finished", so it doesn't end the run.
     if (changes.status && actor.keyId && status !== workingColumn(project.columns)) await finishRun(tx, actor.id, actor.keyId, item.id);
 
-    // Any change by someone else reaches the assignee (for a routine agent, that fires a run).
-    await notify(tx, item.assigneeId, ev, item.id, changes.status ? 'status_changed' : 'updated', actor);
+    if (changes.body) await notifyMentions(tx, item as { id: string; orgId: string }, ev, patch.body!, actor, item.body);
+
+    // Any change by someone else reaches the assignee (for a routine agent, that fires a run). When it's only
+    // about planning, the work is the same: an agent isn't started for it.
+    const planning = Object.keys(changes).every((k) => k === 'priority' || k === 'dueOn');
+    await notify(tx, item.assigneeId, ev, item.id, changes.status ? 'status_changed' : 'updated', actor, { silent: planning });
 
     // A new column or skill may place an unassigned item; an explicit unassign is respected.
     if ((changes.status || changes.skill) && patch.assignee === undefined) await routeItem(tx, actor, item.id);
@@ -1175,6 +1233,7 @@ export async function addComment(actor: Actor, ref: string, body: string) {
       orgId: item.orgId, projectId: item.projectId, itemId: item.id, actorId: actor.id, type: 'comment.created',
       data: { ref: item.ref, title: item.title, commentId: c.id, excerpt: body.slice(0, 280) },
     });
+    await notifyMentions(tx, item as { id: string; orgId: string }, ev, body, actor);
     await notify(tx, item.assigneeId, ev, item.id, 'commented', actor);
     await notify(tx, item.createdBy, ev, item.id, 'commented', actor);
     // A person who replies on an unassigned item someone else filed takes it (agents don't: they comment on
@@ -1295,7 +1354,7 @@ export async function itemDetail(actor: Actor, ref: string) {
         from projects p join orgs o on o.id = p.org_id where p.id = ${item.projectId}`.then((r) => r[0]),
     item.parentId ? sql`select ref, title, status, done from item_view where id = ${item.parentId}`.then((r) => r[0]) : null,
     sql`
-      select v.ref, v.title, v.status, v.done, v.assignee_name, v.assignee_kind, v.skill,
+      select v.ref, v.title, v.status, v.done, v.assignee_name, v.assignee_kind, v.skill, v.priority, v.due_on,
              ${workingSql(sql`v.id`)} as working, ${workingRunSql(sql`v.id`)} as working_run, ${blockersSql(sql`v.id`)} as blocked_by
       from item_view v where v.parent_id = ${item.id} order by v.number`,
     // Links the actor can see; the other end may live in another project or org.

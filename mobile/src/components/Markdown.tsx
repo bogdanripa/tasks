@@ -11,10 +11,47 @@ import { useColors, type Colors } from '@/lib/theme';
  * GitHub-flavored Markdown rendered with native views. Raw HTML is shown as text, as on the web, so user
  * content can't inject markup. Images (uploaded ones live at /api/images/<id>) are fetched with the token.
  */
-export function Markdown({ children, size = 16 }: { children: string; size?: number }) {
+export function Markdown({ children, size = 16, names }: { children: string; size?: number; names?: string[] }) {
   const c = useColors();
-  const tokens = useMemo(() => marked.lexer(children ?? '', { gfm: true }), [children]);
+  const known = names?.join('\n');
+  const tokens = useMemo(() => {
+    const parsed = marked.lexer(children ?? '', { gfm: true });
+    if (known && children.includes('@')) markMentions(parsed, known.split('\n'));
+    return parsed;
+  }, [children, known]);
   return <View style={{ gap: 10 }}>{blocks(tokens, c, size)}</View>;
+}
+
+/** Split "@Name" of known members out of the plain text, so it can stand out. */
+function markMentions(tokens: Token[], names: string[]) {
+  const escaped = [...names].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // The character before is checked by hand: not every phone's engine has had lookbehind for long.
+  const re = new RegExp(`@(?:${escaped.join('|')})(?![\\p{L}\\p{N}_-])`, 'giu');
+  const walk = (list: Token[]) => {
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i] as any;
+      if (t.type === 'link') continue;
+      if (t.type !== 'text' || t.tokens) {
+        if (t.tokens) walk(t.tokens);
+        t.items?.forEach((it: Tokens.ListItem) => walk(it.tokens));
+        [t.header, ...(t.rows ?? [])].forEach((row?: Tokens.TableCell[]) => row?.forEach?.((cell) => walk(cell.tokens)));
+        continue;
+      }
+      const parts: Token[] = [];
+      let end = 0;
+      for (const m of (t.text as string).matchAll(re)) {
+        if (/[\p{L}\p{N}_@./-]$/u.test(t.text.slice(0, m.index))) continue;
+        if (m.index > end) parts.push({ type: 'text', raw: t.text.slice(end, m.index), text: t.text.slice(end, m.index) } as Tokens.Text);
+        parts.push({ type: 'mention', raw: m[0], text: m[0] } as Tokens.Generic);
+        end = m.index + m[0].length;
+      }
+      if (!end) continue;
+      if (end < t.text.length) parts.push({ type: 'text', raw: t.text.slice(end), text: t.text.slice(end) } as Tokens.Text);
+      list.splice(i, 1, ...parts);
+      i += parts.length - 1;
+    }
+  };
+  walk(tokens);
 }
 
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' });
@@ -141,6 +178,8 @@ function inline(tokens: Token[], c: Colors, style: TextStyle): ReactNode[] {
         const l = t as Tokens.Link;
         return <Text key={i} style={{ color: c.accent, textDecorationLine: 'underline' }} onPress={() => openLink(l.href)}>{inline(l.tokens, c, style)}</Text>;
       }
+      case 'mention':
+        return <Text key={i} style={{ color: c.accent, backgroundColor: c.accentSoft, fontWeight: '500' }}>{decode((t as Tokens.Generic).text)}</Text>;
       case 'br':
         return '\n';
       case 'image':

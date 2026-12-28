@@ -1,3 +1,4 @@
+import { dueLabel, formatDay, PRIORITY_LABEL, type Priority } from './planning';
 import type { Event, Notification } from './types';
 
 export function timeAgo(iso: string) {
@@ -33,11 +34,12 @@ export const REASONS: Record<string, string> = {
   linked: 'linked an item assigned to you',
   stalled: 'is stuck and needs you (watchdog)',
   needs_reviewer: 'needs a reviewer',
+  mentioned: 'mentioned you',
 };
 
-/** What needs you, as opposed to keeping you informed: the same set that alerts you on Telegram. */
+/** What needs you, as opposed to keeping you informed (server/src/push.ts has the same list). */
 export const needsMe = (n: Notification) =>
-  n.reason === 'stalled' || n.reason === 'needs_reviewer' || n.reason === 'review_requested' || n.reason === 'changes_requested' ||
+  n.reason === 'stalled' || n.reason === 'needs_reviewer' || n.reason === 'review_requested' || n.reason === 'changes_requested' || n.reason === 'mentioned' ||
   (n.reason === 'assigned' && n.actorKind === 'agent');
 
 export function linkVerb(kind: string, outgoing: boolean) {
@@ -47,10 +49,12 @@ export function linkVerb(kind: string, outgoing: boolean) {
 }
 
 /** What VoiceOver reads for a card or row: one sentence instead of its dots, refs, pills and avatar. */
-export function itemLabel(i: { type: string; ref: string; title: string; status?: string; assigneeName?: string | null; blockedBy?: string[] | null; working?: boolean | null }) {
+export function itemLabel(i: { type: string; ref: string; title: string; status?: string; assigneeName?: string | null; blockedBy?: string[] | null; working?: boolean | null; done?: boolean; priority?: Priority | null; dueOn?: string | null }) {
   const parts = [`${i.type === 'task' ? 'Task' : 'Issue'} ${shortRef(i.ref)}`, i.title];
   if (i.status) parts.push(i.status);
-  parts.push(i.assigneeName ? `assigned to ${i.assigneeName}` : 'unassigned');
+  if (i.assigneeName !== undefined) parts.push(i.assigneeName ? `assigned to ${i.assigneeName}` : 'unassigned');
+  if (i.priority && !i.done) parts.push(`${PRIORITY_LABEL[i.priority].toLowerCase()} priority`);
+  if (i.dueOn) parts.push(`due ${dueLabel(i.dueOn)}`);
   if (i.working) parts.push('being worked on');
   if (i.blockedBy?.length) parts.push(`blocked by ${i.blockedBy.map(shortRef).join(', ')}`);
   return parts.join(', ');
@@ -91,6 +95,8 @@ export function describeEvent(e: Event, showItem: boolean): string {
       else if (c.assignee && d.byReply) parts.push(`took ${it} by replying`);
       else if (c.assignee) parts.push(c.assignee[1] ? `assigned ${it} to ${c.assignee[1]}` : `unassigned ${it}`);
       if (c.title) parts.push(`renamed ${it} to “${c.title[1]}”`);
+      if (c.priority) parts.push(c.priority[1] ? `set the priority${item ? ` of ${item}` : ''} to ${c.priority[1]}` : `cleared the priority${item ? ` of ${item}` : ''}`);
+      if (c.dueOn) parts.push(c.dueOn[1] ? `set the due date${item ? ` of ${item}` : ''} to ${formatDay(c.dueOn[1])}` : `cleared the due date${item ? ` of ${item}` : ''}`);
       if (c.body) parts.push(`edited the description${item ? ` of ${item}` : ''}`);
       if (c.skill) parts.push(c.skill[1] ? `set ${it} to need ${c.skill[1]}` : `cleared the skill on ${it}`);
       return parts.join(', ') || `updated ${it}`;

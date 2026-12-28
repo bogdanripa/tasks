@@ -4,6 +4,7 @@ import { api, itemPath, type Item } from '../api';
 import { useSession } from '../App';
 import { Avatar, ErrorNote, SkillChip, StartsSoon, useFetch, Working } from '../ui';
 import { AssigneePicker, matchAssignee, useParamState, type Assignee, type Member } from '../filters';
+import { PlanningChips } from '../planning';
 import { ItemTable } from './ItemTable';
 
 type Filter = 'all' | 'issue' | 'task';
@@ -216,6 +217,7 @@ function Card({ item, dragging, onDragStart, onDragEnd }: { item: Item; dragging
       </div>
       <div className="card-title">{item.title}</div>
       <div className="card-meta">
+        <PlanningChips item={item} />
         {!!item.tasksTotal && (
           <span className={`pill ${item.tasksDone === item.tasksTotal ? 'complete' : ''}`} title={`${item.tasksDone} of ${item.tasksTotal} tasks done`}>
             ☑ {item.tasksDone}/{item.tasksTotal}

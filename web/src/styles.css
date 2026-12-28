@@ -232,13 +232,27 @@ li.done .grow, li.done .title { text-decoration: line-through; color: var(--mute
 .type-dot.issue { background: var(--issue); border-radius: 2px; }
 .parent { font-size: 11px; font-family: ui-monospace, monospace; }
 .card-title { margin: 3px 0 6px; word-break: break-word; }
-.card-meta { display: flex; align-items: center; gap: 6px; }
+.card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .card-meta .spacer { flex: 1; }
 .assignee { display: inline-flex; align-items: center; gap: 5px; max-width: 60%; font-size: 12px; color: var(--muted); }
 .assignee.agent { color: var(--agent); }
 .assignee-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill { font-size: 11px; color: var(--muted); background: var(--surface-2); padding: 0 6px; border-radius: 4px; }
 .pill.complete { color: var(--ok); }
+.pill.priority, .pill.due { white-space: nowrap; }
+.pill.urgent, .pill.overdue { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); font-weight: 600; }
+.pill.high, .pill.soon { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+.mention { color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 0 3px; font-weight: 500; }
+.mention-box { position: relative; }
+.mention-box textarea { display: block; }
+.mention-list {
+  position: absolute; z-index: 20; left: 8px; top: calc(100% + 2px); min-width: 200px; max-width: 100%;
+  list-style: none; margin: 0; padding: 4px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.mention-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.mention-list li.on { background: var(--surface-2); }
 .add-card { margin: 0 8px 8px; background: none; border: none; color: var(--muted); justify-content: flex-start; }
 .add-card:hover { background: var(--surface-2); color: var(--text); }
 .quick-add { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 6px; }

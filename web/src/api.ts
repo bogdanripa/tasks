@@ -67,6 +67,9 @@ export type Item = {
   tasksDone?: number;
   linkCount?: number;
   skill?: string | null;
+  priority?: 'urgent' | 'high' | 'medium' | 'low' | null;
+  /** YYYY-MM-DD: a day, not a moment. */
+  dueOn?: string | null;
   working?: boolean;
   /** The run working on it right now (live transcript at /runs/<id>). */
   workingRun?: string | null;

@@ -228,7 +228,7 @@ assert.match(fires[0].text, new RegExp(`Task: ${r1.ref}`));
 assert.match(fires[0].text, /assigned it to you/);
 assert.match(fires[0].text, /Keep 7 days please/);
 assert.match(fires[0].text, /And gzip them/);
-assert.match(fires[0].text, /PATCH \/api\/items\/\{ref\} \{title\?,body\?,status\?,assignee\?,position\?,skill\?\}/, 'compact API reference');
+assert.match(fires[0].text, /PATCH \/api\/items\/\{ref\} \{title\?,body\?,status\?,assignee\?,position\?,skill\?,priority\?,dueOn\?\}/, 'compact API reference');
 const run1 = tokenOf(fires[0].text);
 console.log('✓ routine fired once for a burst (assign + comment), with task context');
 
@@ -466,6 +466,34 @@ console.log('✓ review fixes: reviewer step, runs end on hand-back and same sta
 
 // Run tokens: expire shortly after the run ends, and never show up as the agent's keys.
 assert.equal((await api('GET', `/api/agents/${rAgent.agent.id}`)).keys.length, 1);
+// ---- Priority: the most urgent waiting item runs next ----
+const planner = await api('POST', `/api/orgs/${org}/agents`, { name: `planner-${run}` });
+await api('PATCH', `/api/agents/${planner.agent.id}`, { routineUrl: `http://localhost:4556/v1/claude_code/routines/trig_${run}/fire`, routineToken: 'sk-ant-oat01-test-token' });
+const plannerRuns = () => fires.filter((f) => f.text.startsWith(`Mustered run for agent "planner-${run}"`));
+const planned = (title: string, extra: object = {}) =>
+  api('POST', `/api/projects/${org}/WEB/items`, { type: 'issue', title, status: 'Todo', assignee: planner.agent.id, ...extra });
+const running = await planned('Running first');
+await waitFor(() => plannerRuns().length === 1, 'the first run');
+await planned('Waiting longest');
+await planned('Waiting, low', { priority: 'low' });
+await planned('Waiting, urgent', { priority: 'urgent', dueOn: '2030-01-05' });
+await api('POST', `/api/comments/${running.ref}`, { body: `@planner-${run} thanks` });
+await new Promise((r) => setTimeout(r, 1500)); // past the quiet period, so all of them are only waiting for the agent
+await api('POST', '/api/runs/end', undefined, tokenOf(plannerRuns()[0].text));
+await waitFor(() => plannerRuns().length === 2, 'the second run');
+assert.match(plannerRuns()[1].text, /Task: .*"Waiting, urgent"/);
+assert.match(plannerRuns()[1].text, /\nPriority: urgent\nDue: 2030-01-05\n/);
+await api('POST', '/api/runs/end', undefined, tokenOf(plannerRuns()[1].text));
+await waitFor(() => plannerRuns().length === 3, 'the third run');
+assert.match(plannerRuns()[2].text, /Task: .*"Waiting, low"/);
+await api('POST', '/api/runs/end', undefined, tokenOf(plannerRuns()[2].text));
+await waitFor(() => plannerRuns().length === 4, 'the fourth run');
+assert.match(plannerRuns()[3].text, /Task: .*"Waiting longest"/, 'then oldest first');
+await api('POST', '/api/runs/end', undefined, tokenOf(plannerRuns()[3].text));
+await waitFor(() => plannerRuns().length === 5, 'the fifth run');
+assert.match(plannerRuns()[4].text, /Alice mentioned you in a comment:\n    > @planner-/);
+console.log('✓ priority: an agent takes its most urgent waiting item next, then the oldest');
+
 fake.close();
 
 // ---- Agents Tasks runs itself (fake OpenAI-compatible model that scripts tool calls) ----

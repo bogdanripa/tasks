@@ -3,7 +3,7 @@ import { sql } from './db.js';
 import { config } from './config.js';
 import { mintApiKey } from './auth.js';
 import { decrypt } from './crypto.js';
-import { addComment, recordEvent, requeueAgent, requireRepository, workingColumn } from './domain.js';
+import { addComment, recordEvent, requeueAgent, requireRepository, workingColumn, PRIORITIES, type Priority } from './domain.js';
 import { compactReference } from './apidoc.js';
 import { BROWSER_TOOL_NAMES, inHouseFull, REPO_TOOL_NAMES, startInHouse, TASK_TOOL_NAMES } from './runtime.js';
 import { browserAvailable } from './browser.js';
@@ -53,6 +53,7 @@ export type Pending = {
   itemInBacklog: boolean;
   itemBlocked: boolean;
   itemClosed: boolean;
+  itemPriority: string | null;
   /** The item's project has no repository connected. */
   itemNeedsRepo: boolean;
   runtimeProviderId: string | null;
@@ -89,6 +90,8 @@ function describeEdits(who: string, changes: Record<string, [any, any]> = {}) {
   if (changes.status) parts.push(`${who} moved it from ${changes.status[0]} to ${changes.status[1]}`);
   if (changes.title) parts.push(`${who} changed the title from ${q(changes.title[0] ?? '')} to ${q(changes.title[1] ?? '')}`);
   if (changes.assignee) parts.push(`${who} reassigned it from ${changes.assignee[0] ?? 'nobody'} to ${changes.assignee[1] ?? 'nobody'}`);
+  if (changes.priority) parts.push(`${who} changed the priority from ${changes.priority[0] ?? 'none'} to ${changes.priority[1] ?? 'none'}`);
+  if (changes.dueOn) parts.push(`${who} changed the due date from ${changes.dueOn[0] ?? 'none'} to ${changes.dueOn[1] ?? 'none'}`);
   if (changes.body) {
     const [before, after] = changes.body;
     parts.push(
@@ -106,11 +109,14 @@ function describeChange(c: Record<string, any>, commentLimit = 4000): string {
   switch (c.reason) {
     case 'assigned':
       return `${who} assigned it to you`;
+    case 'mentioned':
+      if (!d.commentId) return `${who} mentioned you in the description`;
+    // falls through
     case 'commented': {
       // The event keeps an excerpt; runs get the full comment (capped), quoted.
       const full: string = c.commentBody ?? d.excerpt ?? '';
       const text = full.length > commentLimit ? `${full.slice(0, commentLimit)}… (shortened; read it in full on the task)` : full;
-      return `${who} commented:\n${text.split('\n').map((l: string) => `    > ${l}`).join('\n')}`;
+      return `${who} ${c.reason === 'mentioned' ? 'mentioned you in a comment' : 'commented'}:\n${text.split('\n').map((l: string) => `    > ${l}`).join('\n')}`;
     }
     case 'status_changed':
     case 'updated':
@@ -271,7 +277,7 @@ Project values (shared notes for everyone on ${item.orgSlug}/${project.key}; sav
 ${p.values?.length ? p.values.map((v) => `- ${v.key} = ${v.value.replace(/\n/g, ' ').slice(0, 300)}`).join('\n') : '(none yet)'}
 ${guidelines('Organization guidelines', p.orgGuidelines)}
 Task: ${item.ref} (${item.type}) ${q(item.title)}
-Status: ${item.status}. Board columns: ${project.columns.join(' → ')} (the last one means done).${item.skill ? `\nNeeds skill: ${item.skill}` : ''}${p.parent ? `\nParent issue: ${p.parent.ref} ${q(p.parent.title)}` : ''}
+Status: ${item.status}. Board columns: ${project.columns.join(' → ')} (the last one means done).${item.skill ? `\nNeeds skill: ${item.skill}` : ''}${item.priority ? `\nPriority: ${item.priority}` : ''}${item.dueOn ? `\nDue: ${item.dueOn}` : ''}${p.parent ? `\nParent issue: ${p.parent.ref} ${q(p.parent.title)}` : ''}
 Link for humans: ${config.publicUrl}/app/i/${item.ref}
 
 What changed since the last run:
@@ -399,7 +405,7 @@ export async function endRunById(runId: string, by: string) {
 }
 
 /**
- * Queue discipline for routine agents: one run at a time per agent, oldest pending item first,
+ * Queue discipline for routine agents: one run at a time per agent, by priority and then oldest pending item first,
  * nothing dropped. Updates that can't fire yet are deferred and re-checked; when a run finishes
  * (see finishRun in domain.ts) the agent's queue is made due again.
  */
@@ -412,7 +418,7 @@ export async function processRoutineQueue(rows: Pending[]) {
     if (stale.length) await markRows(stale.map((r) => r.id), 'skipped', 'not assigned to this agent'); // stays in the inbox
     // On a closed item, workflow wake-ups (assigned, unblocked, …) are history; comments and edits still
     // come through, since someone may be asking for more.
-    const closed = agentRows.filter((r) => !stale.includes(r) && r.itemClosed && !['commented', 'updated'].includes(r.reason));
+    const closed = agentRows.filter((r) => !stale.includes(r) && r.itemClosed && !['commented', 'mentioned', 'updated'].includes(r.reason));
     if (closed.length) await markRows(closed.map((r) => r.id), 'skipped', 'item is done');
     // Backlog is parked work: no runs. Moving the item out of Backlog is itself a change, so that starts one.
     const parked = agentRows.filter((r) => !stale.includes(r) && !closed.includes(r) && r.itemInBacklog);
@@ -463,7 +469,10 @@ export async function processRoutineQueue(rows: Pending[]) {
           and not exists (select 1 from agent_runs where agent_id = ${agentId} and finished_at >= ${busy.checkedAt})`;
       continue;
     }
-    const group = live.filter((r) => r.itemId === live[0].itemId); // rows arrive oldest first
+    // Rows arrive oldest first; the most urgent item goes first, and the sort keeps that order among equals.
+    const rank = (r: Pending) => (r.itemPriority ? PRIORITIES.indexOf(r.itemPriority as Priority) : PRIORITIES.length);
+    const next = [...live].sort((a, b) => rank(a) - rank(b))[0];
+    const group = live.filter((r) => r.itemId === next.itemId);
     const opensAt = await itemWindowOpensAt(agentId, group[0].itemId!);
     if (opensAt) {
       await defer(group.map((r) => r.id), opensAt);
@@ -553,7 +562,7 @@ async function fireRoutine(rows: Pending[]) {
   // oldest comments. Assignments, status changes and blocker news are always kept.
   if (text.length > MAX_PAYLOAD) text = build(lines(500));
   if (text.length > MAX_PAYLOAD) {
-    const short = changes.map((c) => ({ line: describeChange(c, 500), comment: c.reason === 'commented' }));
+    const short = changes.map((c) => ({ line: describeChange(c, 500), comment: c.reason === 'commented' || c.reason === 'mentioned' }));
     let drop = 0;
     const commentCount = short.filter((x) => x.comment).length;
     while (text.length > MAX_PAYLOAD && drop < commentCount) {

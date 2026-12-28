@@ -191,7 +191,16 @@ export default function Board() {
               <Text style={{ color: c.muted }}>{section.data.length}</Text>
             </View>
           )}
-          renderItem={({ item }) => <ItemRow item={item} showAssignee />}
+          renderItem={({ item }) => (
+            <ItemRow
+              item={item}
+              showAssignee
+              actions={[
+                { name: 'move', label: 'Move', tone: 'accent', onPress: () => moveSheet(item) },
+                ...(item.done ? [] : [{ name: 'done', label: 'Done', tone: 'ok' as const, onPress: () => move(item, project.columns.at(-1)!, 'bottom') }]),
+              ]}
+            />
+          )}
           ListEmptyComponent={<Empty title="Nothing here">No open items match these filters.</Empty>}
         />
       ) : (

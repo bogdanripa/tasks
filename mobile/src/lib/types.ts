@@ -1,3 +1,5 @@
+import type { Priority } from './planning';
+
 export type Kind = 'human' | 'agent';
 
 export type Org = { id: string; slug: string; name: string; role: string };
@@ -34,6 +36,9 @@ export type Item = {
   tasksDone?: number;
   linkCount?: number;
   skill?: string | null;
+  /** Both are missing on servers from before they existed. */
+  priority?: Priority | null;
+  dueOn?: string | null;
   working?: boolean;
   workingRun?: string | null;
   startsAt?: string | null;

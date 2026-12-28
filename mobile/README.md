@@ -4,9 +4,13 @@ The Mustered app for iPhone, iPad and Android: an [Expo](https://expo.dev) (Reac
 
 ## What it does
 
-- **Inbox:** notifications with the unread count on the tab and the app icon. Filter by *Everything*, *Needs me* or *Unread*, and mark them read.
-- **Push notifications:** turn them on from the Inbox prompt or **You → Notifications**. Choose *Everything* or *Only what needs me* (hand-offs from agents, reviews, stalled work). Tapping one opens the item and marks it read.
-- **My work:** open items across your projects. Filter by assignee: me, agents, people, unassigned, anyone, or one member.
+- **Inbox:** notifications with the unread count on the tab and the app icon. Filter by *Everything*, *Needs me* or *Unread*, and mark them read. Swipe one left to reply or mark it read without opening it.
+- **Push notifications:** turn them on from the Inbox prompt or **You → Notifications**. Choose *Everything* or *Only what needs me* (hand-offs from agents, mentions, reviews, stalled work). Tapping one opens the item and marks it read.
+- **My work:** open items across your projects. Filter by assignee: me, agents, people, unassigned, anyone, or one member. Swipe an item left to move it or mark it done (also in a board's list view).
+- **New issue from anywhere:** **+** on the Inbox and My work. It starts in the project you used last.
+- **Priority, due dates and mentions:** set a priority and due date on an item; My work puts what's due soon first, then goes by priority. Type `@` in a comment or description to pick someone to notify.
+- **Drafts:** a comment, new issue or description you haven't sent is kept on the phone (`src/lib/local.ts`) until you send or discard it. Signing out clears it.
+- **Projects:** star the ones you use most to keep them on top.
 - **Projects → board:** columns you swipe through, with a chip per column and its count. The board opens on the first column with open work. You can filter by type and assignee.
   - **Long-press a card** to move it to another column, or to the top or bottom of its own.
   - **Add an issue** at the bottom of any column.
@@ -16,8 +20,8 @@ The Mustered app for iPhone, iPad and Android: an [Expo](https://expo.dev) (Reac
   - **Tasks:** tick the box to move a task to the last column (untick to reopen it).
   - **Links:** raise a triggered issue in any project, or link an existing item (relates to, blocks, is blocked by, triggered). Remove `blocks`/`relates` links.
   - **Comments:** add them, with photos from the camera or library.
-  - Also on this screen: history, *Start now*, the live run on the web, and delete.
-- **Search** across every project.
+  - Also on this screen: history, *Start now*, the live run on the web, a link to share, and delete.
+- **Search** across every project. Before you type, it lists what you opened recently.
 - Boards refresh every 10 s, items every 15 s and the inbox every 30 s, as long as the screen is open.
 - Opening the app shows the view you had open last: a tab, a board or a timeline. An issue isn't reopened; you get the view you opened it from. Signing out forgets it.
 - Light and dark mode use the web app's palette.

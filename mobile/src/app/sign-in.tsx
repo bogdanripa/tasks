@@ -1,16 +1,18 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Logo } from '@/components/Logo';
 import { Button, ErrorNote } from '@/components/ui';
 import { SignInCancelled } from '@/lib/auth';
+import { clearLocal } from '@/lib/local';
 import { DEFAULT_SERVER, useSession } from '@/lib/session';
 import { radius, useColors } from '@/lib/theme';
 
 export default function SignIn() {
   const { signIn } = useSession();
+  useEffect(clearLocal, []); // nobody is signed in: drop the last person's drafts, stars and recent items
   const c = useColors();
   // Always mustered.dev unless the person chooses another server here, even if they used one before.
   const [server, setServer] = useState('');

@@ -20,11 +20,12 @@ const REASONS: Record<string, string> = {
   linked: 'linked an item assigned to you',
   stalled: 'is stuck and needs you (watchdog)',
   needs_reviewer: 'needs a reviewer',
+  mentioned: 'mentioned you',
 };
 
-/** What needs you, as opposed to keeping you informed: the same set that alerts you on Telegram. */
+/** What needs you, as opposed to keeping you informed (push.ts on the server has the same list). */
 const needsMe = (n: any) =>
-  n.reason === 'stalled' || n.reason === 'needs_reviewer' || n.reason === 'review_requested' || n.reason === 'changes_requested' ||
+  n.reason === 'stalled' || n.reason === 'needs_reviewer' || n.reason === 'review_requested' || n.reason === 'changes_requested' || n.reason === 'mentioned' ||
   (n.reason === 'assigned' && n.actorKind === 'agent');
 
 export default function Inbox() {

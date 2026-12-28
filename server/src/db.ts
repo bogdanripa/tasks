@@ -6,6 +6,8 @@ import { config } from './config.js';
 
 export const sql = postgres(config.databaseUrl, {
   transform: { column: { from: postgres.toCamel } },
+  // Plain dates stay "YYYY-MM-DD" text; as a Date they'd pick up a time and a zone.
+  types: { day: { to: 1082, from: [1082], serialize: (v: string) => v, parse: (v: string) => v } },
   onnotice: () => {},
 });
 

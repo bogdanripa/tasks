@@ -210,6 +210,16 @@ const styles = StyleSheet.create({
   badge: { borderWidth: 1, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1 },
 });
 
+/** "+" at the right of a header. */
+export function HeaderAdd({ label, onPress }: { label: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label}>
+      <Text style={{ color: c.accent, fontSize: 28, lineHeight: 32, paddingHorizontal: 8 }}>+</Text>
+    </Pressable>
+  );
+}
+
 /** "Cancel" at the left of a modal's header. Android puts the title right after it, so it needs the gap. */
 export function HeaderCancel({ onPress }: { onPress: () => void }) {
   const c = useColors();

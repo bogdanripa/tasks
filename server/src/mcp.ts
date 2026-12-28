@@ -17,6 +17,8 @@ const INSTRUCTIONS = `Mustered: a tracker shared by humans and agents.
 - When your work reveals a need elsewhere (any project, even another org you belong to), create_issue with triggered_by set to the item you are working on, so the chain stays traceable.
 - get_item returns the project's and organization's guidelines (project.guidelines, project.orgGuidelines): follow them. Your own hard limits win over project guidelines, which win over organization guidelines.
 - Hand work over by skill, not by name: create tasks with skill (e.g. "backend") and no assignee; Mustered assigns the least busy member with that skill. list_members shows everyone's skills. Use blocks links for dependencies; blocked tasks don't wake their agents.
+- Items can have a priority (urgent, high, medium, low) and a due date (due_on, YYYY-MM-DD). my_work lists what's due soon first, then by priority.
+- Write @Name in a comment or description to notify a member who isn't the assignee. It doesn't hand work over: assign for that.
 - Move an item to the in-progress column when you start on it. Leave a comment summarizing what you did before marking it done.`;
 
 const text = (value: unknown) => ({
@@ -111,29 +113,31 @@ function buildServer(actor: Actor) {
       assignee: z.string().optional().describe('Member id, email or name'),
       status: z.string().optional(),
       skill: z.string().optional().describe('Skill the work needs; unassigned, it goes to a member with it'),
+      priority: z.string().optional().describe('urgent, high, medium or low'),
+      due_on: z.string().optional().describe('YYYY-MM-DD'),
     },
-    async (a) => d.createItem(actor, await d.resolveProject(actor, a.project), { type: 'issue', title: a.title, body: a.body, triggeredBy: a.triggered_by, assignee: a.assignee, status: a.status, skill: a.skill }),
+    async (a) => d.createItem(actor, await d.resolveProject(actor, a.project), { type: 'issue', title: a.title, body: a.body, triggeredBy: a.triggered_by, assignee: a.assignee, status: a.status, skill: a.skill, priority: a.priority, dueOn: a.due_on }),
   );
 
   tool(
     'create_task',
     'Create a task under an issue. Assigning it to an agent pings that agent.',
-    { issue: z.string().describe('Ref of the parent issue'), title: z.string(), body: z.string().optional(), assignee: z.string().optional(), status: z.string().optional(), skill: z.string().optional().describe('Skill the work needs, e.g. "backend"; leave assignee empty to route it') },
+    { issue: z.string().describe('Ref of the parent issue'), title: z.string(), body: z.string().optional(), assignee: z.string().optional(), status: z.string().optional(), skill: z.string().optional().describe('Skill the work needs, e.g. "backend"; leave assignee empty to route it'), priority: z.string().optional().describe('urgent, high, medium or low'), due_on: z.string().optional().describe('YYYY-MM-DD') },
     async (a) => {
       const parent = await d.resolveItem(actor, a.issue);
       const project = await d.resolveProject(actor, parent.projectId);
-      return d.createItem(actor, project, { type: 'task', parentRef: parent.id, title: a.title, body: a.body, assignee: a.assignee, status: a.status, skill: a.skill });
+      return d.createItem(actor, project, { type: 'task', parentRef: parent.id, title: a.title, body: a.body, assignee: a.assignee, status: a.status, skill: a.skill, priority: a.priority, dueOn: a.due_on });
     },
   );
 
   tool(
     'update_item',
-    'Change title, description, status (board column) or assignee. Use assignee "" to unassign.',
-    { ref: z.string(), title: z.string().optional(), body: z.string().optional(), status: z.string().optional(), assignee: z.string().optional(), skill: z.string().optional().describe('"" to clear') },
-    ({ ref, assignee, skill, ...rest }) => d.updateItem(actor, ref, { ...rest, assignee: assignee === '' ? null : assignee, skill: skill === '' ? null : skill }),
+    'Change title, description, status (board column), assignee, skill, priority or due date. Use assignee "" to unassign.',
+    { ref: z.string(), title: z.string().optional(), body: z.string().optional(), status: z.string().optional(), assignee: z.string().optional(), skill: z.string().optional().describe('"" to clear'), priority: z.string().optional().describe('urgent, high, medium or low; "" to clear'), due_on: z.string().optional().describe('YYYY-MM-DD; "" to clear') },
+    ({ ref, assignee, skill, due_on, ...rest }) => d.updateItem(actor, ref, { ...rest, dueOn: due_on, assignee: assignee === '' ? null : assignee, skill: skill === '' ? null : skill }),
   );
 
-  tool('comment', 'Comment on an item.', { ref: z.string(), body: z.string() }, ({ ref, body }) => d.addComment(actor, ref, body));
+  tool('comment', 'Comment on an item. @Name notifies that member.', { ref: z.string(), body: z.string() }, ({ ref, body }) => d.addComment(actor, ref, body));
 
   tool(
     'link_items',

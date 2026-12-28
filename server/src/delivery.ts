@@ -26,7 +26,7 @@ async function deliverDue() {
            a.runtime_provider_id, a.runtime_model, a.runtime_max_steps,
            a.kind as account_kind, a.telegram_bot_token_enc, a.telegram_chat_id,
            lower(v.status) = 'backlog' as item_in_backlog,
-           v.closed_at is not null as item_closed,
+           v.closed_at is not null as item_closed, v.priority as item_priority,
            exists (select 1 from links l join items b on b.id = l.from_id
                    where l.to_id = n.item_id and l.kind = 'blocks' and l.removed_at is null and b.closed_at is null) as item_blocked,
            (v.id is not null and p.github_repo is null) as item_needs_repo,
