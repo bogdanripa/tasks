@@ -4,6 +4,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { api, get, itemPath, type Event } from './api';
 import { ImageUploadBar, useImageUpload } from './images';
+import { MentionTextarea, remarkMentions, type Mentionable } from './mentions';
+import { formatDay } from './planning';
 
 /** Fetch JSON on mount / when `path` changes. `reload` refetches without clearing. */
 export function useFetch<T>(path: string | null) {
@@ -106,6 +108,8 @@ export function describe(e: Event, showItem: boolean): ReactNode {
       else if (c.assignee && d.byReply) parts.push(<>took {item || 'it'} by replying</>);
       else if (c.assignee) parts.push(c.assignee[1] ? <>assigned {item} to <b>{c.assignee[1]}</b></> : <>unassigned {item}</>);
       if (c.title) parts.push(<>renamed {item} to <q>{c.title[1]}</q></>);
+      if (c.priority) parts.push(c.priority[1] ? <>set the priority{showItem && <> of {item}</>} to <b>{c.priority[1]}</b></> : <>cleared the priority{showItem && <> of {item}</>}</>);
+      if (c.dueOn) parts.push(c.dueOn[1] ? <>set the due date{showItem && <> of {item}</>} to <b>{formatDay(c.dueOn[1])}</b></> : <>cleared the due date{showItem && <> of {item}</>}</>);
       if (c.body) parts.push(<>edited the description{showItem && <> of {item}</>}</>);
       return parts.map((p, i) => <span key={i}>{i > 0 && ', '}{p}</span>);
     }
@@ -228,11 +232,11 @@ export function CopyField({ value, buttonOnly }: { value: string; buttonOnly?: b
 }
 
 /** GitHub-flavored Markdown. Raw HTML is not rendered, so user content can't inject markup. */
-export function Markdown({ children }: { children: string }) {
+export function Markdown({ children, names }: { children: string; names?: string[] }) {
   return (
     <div className="markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={names?.length && children.includes('@') ? [remarkGfm, remarkMentions(names)] : [remarkGfm]}
         components={{
           a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
           // Cap at the content column instead of native resolution (an uploaded image can be huge).
@@ -249,7 +253,7 @@ export function Markdown({ children }: { children: string }) {
  * Markdown that turns into an editor when clicked (or its placeholder is clicked). Links and text
  * selection don't trigger editing. Cmd/Ctrl+Enter saves, Esc cancels.
  */
-export function EditableMarkdown(props: { value: string; onSave: (value: string) => Promise<unknown>; placeholder: string; editPlaceholder?: string; readOnly?: boolean; org?: string }) {
+export function EditableMarkdown(props: { value: string; onSave: (value: string) => Promise<unknown>; placeholder: string; editPlaceholder?: string; readOnly?: boolean; org?: string; people?: Mentionable[]; names?: string[] }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -266,14 +270,15 @@ export function EditableMarkdown(props: { value: string; onSave: (value: string)
   if (draft !== null) {
     return (
       <div className="stack">
-        <textarea
-          ref={textareaRef}
+        <MentionTextarea
+          textareaRef={textareaRef}
+          people={props.people ?? []}
           autoFocus
           className={images.dragActive ? 'drag-over' : undefined}
           rows={Math.min(Math.max(draft.split('\n').length + 2, 8), 30)}
           value={draft}
           placeholder={props.editPlaceholder ?? 'Markdown is supported.'}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={setDraft}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setDraft(null);
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save();
@@ -300,7 +305,7 @@ export function EditableMarkdown(props: { value: string; onSave: (value: string)
         setDraft(props.value);
       }}
     >
-      {props.value ? <Markdown>{props.value}</Markdown> : <span className="muted">{props.placeholder}</span>}
+      {props.value ? <Markdown names={props.names}>{props.value}</Markdown> : <span className="muted">{props.placeholder}</span>}
     </div>
   );
 }

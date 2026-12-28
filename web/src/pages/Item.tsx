@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, itemPath, type Event } from '../api';
 import { useSession } from '../App';
 import { blockPerson, ReportModal, type ReportTarget } from './Report';
+import { MentionTextarea, mentionNames, type Mentionable } from '../mentions';
+import { PlanningChips, PrioritySelect, type Priority } from '../planning';
 import { ImageUploadBar, useImageUpload } from '../images';
 import { Avatar, EditableMarkdown, ErrorNote, EventRow, KindBadge, Markdown, Modal, SkillChip, RefLink, Time, TypeBadge, linkVerb, useFetch, Working } from '../ui';
 
@@ -28,6 +30,9 @@ export default function ItemPage() {
   if (!data) return <div className="page muted">Loading…</div>;
   const { item, project, parent, tasks, links, comments, history } = data;
   const members: any[] = orgData.data?.members ?? [];
+  const names = mentionNames(members);
+  // Agents work on what's assigned to them, so a mention only gets an answer from the one on this item.
+  const people: Mentionable[] = members.filter((m) => m.id !== me.id && (m.kind === 'human' || m.id === item.assigneeId));
 
   const patch = async (body: Record<string, unknown>) => {
     try {
@@ -87,6 +92,8 @@ export default function ItemPage() {
               editPlaceholder="Describe the need or the work. Markdown is supported."
               onSave={(body) => patch({ body })}
               org={org}
+              people={people}
+              names={names}
             />
           </section>
 
@@ -105,6 +112,7 @@ export default function ItemPage() {
                     <span className={`check ${t.done ? 'on' : ''}`}>{t.done ? '✓' : ''}</span>
                     <RefLink refStr={t.ref} />
                     <span className="grow">{t.title}</span>
+                    <PlanningChips item={t} />
                     <TaskState t={t} />
                     {t.skill && <SkillChip skill={t.skill} missing={!t.assigneeName && !t.done} />}
                     {t.assigneeName ? (
@@ -178,16 +186,16 @@ export default function ItemPage() {
                     {c.authorBlocked ? (
                       <details className="blocked-comment">
                         <summary className="muted small">You blocked {c.authorName}. Show the comment</summary>
-                        <div className="body"><Markdown>{c.body}</Markdown></div>
+                        <div className="body"><Markdown names={names}>{c.body}</Markdown></div>
                       </details>
                     ) : (
-                      <div className="body"><Markdown>{c.body}</Markdown></div>
+                      <div className="body"><Markdown names={names}>{c.body}</Markdown></div>
                     )}
                   </div>
                 </li>
               ))}
             </ul>
-            <CommentBox fullRef={fullRef} org={org!} onPosted={reload} />
+            <CommentBox fullRef={fullRef} org={org!} people={people} onPosted={reload} />
           </section>
         </div>
 
@@ -212,6 +220,16 @@ export default function ItemPage() {
               <MemberOptions members={members} />
             </select>
           </label>
+          <div className="two-col" style={{ gap: 12 }}>
+            <label>
+              Priority
+              <PrioritySelect value={item.priority} onChange={(priority) => patch({ priority })} />
+            </label>
+            <label>
+              Due
+              <DueInput value={item.dueOn} onChange={(dueOn) => patch({ dueOn })} />
+            </label>
+          </div>
           <SkillField value={item.skill ?? ''} suggestions={orgData.data?.skills ?? []} onSave={(skill) => patch({ skill: skill || null })} />
           {!item.assigneeId && item.skill && !item.done && (
             <p className="warn small">Nobody in this organization has the skill “{item.skill}”, so it’s waiting. Give it to someone in the organization’s settings.</p>
@@ -278,6 +296,23 @@ export default function ItemPage() {
   );
 }
 
+/** Typing a year passes through 0002, 0020…: only save a date once it's a plausible one. */
+function DueInput({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  const [draft, setDraft] = useState(value ?? '');
+  useEffect(() => setDraft(value ?? ''), [value]);
+  return (
+    <input
+      type="date"
+      value={draft}
+      onChange={(e) => {
+        const v = e.target.value;
+        setDraft(v);
+        if (!v || v >= '2000') onChange(v || null);
+      }}
+    />
+  );
+}
+
 function SkillField({ value, suggestions, onSave }: { value: string; suggestions: string[]; onSave: (v: string) => Promise<unknown> }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -332,7 +367,7 @@ function MemberOptions({ members }: { members: any[] }) {
   );
 }
 
-function CommentBox({ fullRef, org, onPosted }: { fullRef: string; org: string; onPosted: () => void }) {
+function CommentBox({ fullRef, org, people, onPosted }: { fullRef: string; org: string; people: Mentionable[]; onPosted: () => void }) {
   const [body, setBody] = useState('');
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -353,13 +388,14 @@ function CommentBox({ fullRef, org, onPosted }: { fullRef: string; org: string; 
         }
       }}
     >
-      <textarea
-        ref={textareaRef}
+      <MentionTextarea
+        textareaRef={textareaRef}
+        people={people}
         rows={3}
         className={images.dragActive ? 'drag-over' : undefined}
-        placeholder="Write a comment…"
+        placeholder="Write a comment… @ to mention someone"
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={setBody}
         {...images.textareaProps}
       />
       <ErrorNote error={error} />
@@ -376,6 +412,8 @@ function NewTaskModal(props: { parentRef: string; org: string; projectKey: strin
   const [body, setBody] = useState('');
   const [assignee, setAssignee] = useState('');
   const [skill, setSkill] = useState('');
+  const [priority, setPriority] = useState<Priority | null>(null);
+  const [dueOn, setDueOn] = useState('');
   const [error, setError] = useState<string | null>(null);
   return (
     <Modal title="New task" onClose={props.onClose}>
@@ -385,7 +423,7 @@ function NewTaskModal(props: { parentRef: string; org: string; projectKey: strin
           e.preventDefault();
           try {
             await api('POST', `/api/projects/${props.org}/${props.projectKey}/items`, {
-              type: 'task', parent: props.parentRef, title, body, assignee: assignee || null, skill: skill.trim() || null,
+              type: 'task', parent: props.parentRef, title, body, assignee: assignee || null, skill: skill.trim() || null, priority, dueOn: dueOn || null,
             });
             props.onDone();
             props.onClose();
@@ -408,6 +446,8 @@ function NewTaskModal(props: { parentRef: string; org: string; projectKey: strin
               <MemberOptions members={props.members} />
             </select>
           </label>
+          <label>Priority<PrioritySelect value={priority} onChange={setPriority} /></label>
+          <label>Due<input type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
         </div>
         <ErrorNote error={error} />
         <div className="actions">

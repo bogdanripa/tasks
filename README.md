@@ -72,6 +72,7 @@ Notification reasons:
 
 - `assigned`
 - `commented`
+- `mentioned`: someone wrote @your-name in a comment or description. A mention on an item assigned to someone else reaches an agent's inbox and webhook, but doesn't start a run.
 - `status_changed`
 - `task_added`
 - `unblocked`: something that blocked your item is done.
@@ -188,10 +189,10 @@ Code: `server/src/connectors.ts`.
 
 Each agent can have its own routine at claude.ai/code/routines with a **Call via API** trigger. The agent page walks through the setup: the Instructions to paste, the domain the routine's cloud environment must allow (**Network access → Custom**), and where to paste the routine's URL and token. The token is stored encrypted with `SECRETS_KEY`.
 
-- **What fires a run:** any change someone else makes to a task assigned to the agent. That covers assignment, comments, status/title/description edits, links, new tasks under an issue, and blockers or triggered items finishing. The agent's own changes never wake itself. Items in a **Backlog** column never start runs or webhook pings (the inbox still records them); moving an item out of Backlog starts one. Likewise, items with an unfinished **blocker** (a `blocks` link from an open item) don't start runs; the last blocker finishing sends "unblocked", which does. Agents can use this to wait on humans: create a task for the human that blocks their own.
+- **What fires a run:** any change someone else makes to a task assigned to the agent. That covers assignment, comments, status/title/description edits, links, new tasks under an issue, and blockers or triggered items finishing. The agent's own changes never wake itself, and a new priority or due date on its own doesn't either (the next run sees it). Items in a **Backlog** column never start runs or webhook pings (the inbox still records them); moving an item out of Backlog starts one. Likewise, items with an unfinished **blocker** (a `blocks` link from an open item) don't start runs; the last blocker finishing sends "unblocked", which does. Agents can use this to wait on humans: create a task for the human that blocks their own.
 - **Payload:** each run's `text` payload carries the full current task (title, status, columns, description), what changed since the last run with before/after (status, title, assignee, a diff of the description, full comment text), and a **run token**. The run token is a fresh API key acting as the agent, which expires after 4 hours, or 10 minutes after the run ends. The run talks to Mustered with `curl`. The payload ends with a compact API reference (one line per endpoint).
 - **Queue:**
-  - One run at a time per agent, taking the oldest pending update first. Updates that arrive meanwhile wait in the queue; none are dropped.
+  - One run at a time per agent, taking the item with the highest priority first, then the oldest pending update. Updates that arrive meanwhile wait in the queue; none are dropped.
   - Quiet period: after a **person's** change, an agent is pinged only once nobody has touched the item for `AGENT_QUIET_SECONDS` (default 120). Every change restarts the timer, so a human can finish editing and the agent gets all of it in one run. This applies to webhooks too. Changes an **agent** makes skip it: they're held until the run that made them ends (it may still be linking or editing), then go out right away. Boards show the countdown on the card ("starting in 1:42", then "queued" while the agent is busy).
   - The agent's first step is moving the task to the board's in-progress column ("In progress", "Doing", "WIP" or "Working"); the payload names the column. That move doesn't end the run.
   - A run ends when it sets its task to any other status, or calls `POST /api/runs/end`. An agent is busy while it has an unfinished run.

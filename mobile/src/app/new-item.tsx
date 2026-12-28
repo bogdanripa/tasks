@@ -3,6 +3,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { memberOptions } from '@/components/ItemRow';
+import { mentionable, useMentions } from '@/components/Mentions';
+import { priorityFrom, priorityOptions, priorityValue, useDueSheet } from '@/components/Planning';
 import { useOptionSheet } from '@/components/OptionSheet';
 import { Avatar, Card, ErrorNote, FieldRow, HeaderCancel } from '@/components/ui';
 import { api, itemHref } from '@/lib/api';
@@ -10,6 +12,8 @@ import { shortRef } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
 import { lastProject, rememberProject, setDraft, useDraft, useStarred } from '@/lib/local';
 import { useKeyboardRoom } from '@/lib/keyboard';
+import { dueLabel, PRIORITY_LABEL, type Priority } from '@/lib/planning';
+import { useSession } from '@/lib/session';
 import { useColors, radius } from '@/lib/theme';
 import type { Item, Member, Project } from '@/lib/types';
 
@@ -30,6 +34,8 @@ export default function NewItem() {
   const params = useLocalSearchParams<{ project?: string; parent?: string; triggeredBy?: string; status?: string }>();
   const c = useColors();
   const sheet = useOptionSheet();
+  const dueSheet = useDueSheet();
+  const { me } = useSession();
   const isTask = !!params.parent;
   // A triggered issue starts in the trigger's project (it can go anywhere).
   const [chosen, setProjectRef] = useState(params.project ?? (params.triggeredBy ? params.triggeredBy.replace(/-\d+$/, '') : lastProject() ?? ''));
@@ -51,12 +57,15 @@ export default function NewItem() {
     setDraft(`${draftKey}:title`, '');
     setDraft(`${draftKey}:body`, '');
   };
+  const [priority, setPriority] = useState<Priority | null>(null);
+  const [dueOn, setDueOn] = useState<string | null>(null);
   const [skill, setSkill] = useState<string | null>(null);
   const [assignee, setAssignee] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(params.status ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const mentions = useMentions(body, setBody, mentionable(members, me?.id, assignee));
   const what = isTask ? 'task' : 'issue';
   const heading = isTask ? `New task in ${shortRef(params.parent!)}` : params.triggeredBy ? `Triggered by ${shortRef(params.triggeredBy)}` : 'New issue';
   const assigneeMember = members.find((m) => m.id === assignee);
@@ -83,6 +92,8 @@ export default function NewItem() {
         triggeredBy: params.triggeredBy,
         assignee,
         skill,
+        priority,
+        dueOn,
         status: status ?? undefined,
       });
       dropDraft();
@@ -112,6 +123,7 @@ export default function NewItem() {
         }}
       />
       {sheet.element}
+      {dueSheet.element}
       <ScrollView ref={scroll} scrollEventThrottle={100} onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)} contentContainerStyle={{ padding: 16, paddingBottom: 16 + keyboardRoom, gap: 14 }} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         <TextInput
           autoFocus
@@ -127,10 +139,12 @@ export default function NewItem() {
           multiline
           value={body}
           onChangeText={setBody}
+          {...mentions.inputProps}
           placeholder="Details (optional, Markdown)"
           placeholderTextColor={c.muted}
           style={[styles.input, { minHeight: 120, fontSize: 16, color: c.text, backgroundColor: c.surface, borderColor: c.border, textAlignVertical: 'top' }]}
         />
+        {mentions.bar}
         <Card>
           {!params.project && (
             <FieldRow
@@ -163,6 +177,22 @@ export default function NewItem() {
               }}
             />
           )}
+          <FieldRow
+            label="Priority"
+            value={priority ? PRIORITY_LABEL[priority] : 'None'}
+            onPress={async () => {
+              const v = await sheet.open({ title: 'Priority', selected: priorityValue(priority), options: priorityOptions });
+              if (v) setPriority(priorityFrom(v));
+            }}
+          />
+          <FieldRow
+            label="Due"
+            value={dueOn ? dueLabel(dueOn) : 'None'}
+            onPress={async () => {
+              const v = await dueSheet.open(dueOn);
+              if (v !== undefined) setDueOn(v);
+            }}
+          />
           <FieldRow
             label="Needs skill"
             value={skill ?? 'None'}

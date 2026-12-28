@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { itemPath, type Item } from '../api';
+import { DueChip, PriorityChip, priorityRank } from '../planning';
 import { Avatar, SkillChip, StartsSoon, Time, Working } from '../ui';
 
 type Row = Item & { updatedAt?: string; parentId?: string | null };
-type SortKey = 'status' | 'updated' | 'ref' | 'assignee';
+type SortKey = 'status' | 'updated' | 'ref' | 'assignee' | 'priority' | 'due';
 
 /**
  * The List view: issues with their tasks nested under them, one row each, sortable. Tasks whose issue is
@@ -24,6 +25,10 @@ export function ItemTable({ items, columns, flat }: { items: Row[]; columns: str
           return -new Date(i.updatedAt ?? 0).getTime();
         case 'ref':
           return i.number;
+        case 'priority':
+          return priorityRank(i.priority);
+        case 'due':
+          return i.dueOn ? Date.parse(i.dueOn) : Number.MAX_SAFE_INTEGER;
         case 'assignee':
           return 0;
       }
@@ -65,6 +70,8 @@ export function ItemTable({ items, columns, flat }: { items: Row[]; columns: str
             <th>Title</th>
             {head('status', 'Status')}
             {head('assignee', 'Assignee')}
+            {head('priority', 'Priority')}
+            {head('due', 'Due')}
             <th>Skill</th>
             {head('updated', 'Updated')}
           </tr>
@@ -108,6 +115,8 @@ export function ItemTable({ items, columns, flat }: { items: Row[]; columns: str
                   <span className="muted small">—</span>
                 )}
               </td>
+              <td><PriorityChip priority={i.priority} /></td>
+              <td><DueChip due={i.dueOn} done={i.done} /></td>
               <td>{i.skill ? <SkillChip skill={i.skill} /> : null}</td>
               <td className="muted small">{i.updatedAt ? <Time iso={i.updatedAt} /> : null}</td>
             </tr>

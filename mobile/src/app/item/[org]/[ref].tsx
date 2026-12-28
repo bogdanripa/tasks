@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventRow } from '@/components/EventRow';
 import { memberOptions } from '@/components/ItemRow';
 import { Markdown } from '@/components/Markdown';
+import { mentionable, mentionNames, useMentions } from '@/components/Mentions';
+import { priorityFrom, priorityOptions, priorityValue, PlanningPills, useDueSheet } from '@/components/Planning';
 import { useOptionSheet } from '@/components/OptionSheet';
 import { Avatar, Button, Card, ErrorNote, FieldRow, KindBadge, Loading, Pill, SectionHead, TypeBadge, TypeDot } from '@/components/ui';
 import { api, itemHref, serverUrl, boardHref } from '@/lib/api';
@@ -16,6 +18,7 @@ import { attachImage } from '@/lib/images';
 import { commentDraft, forgetItem, getDraft, rememberItem, setDraft as saveDraft, useDraft } from '@/lib/local';
 import { useKeyboardRoom } from '@/lib/keyboard';
 import { moderate, moderationOptions } from '@/lib/moderation';
+import { dueLabel, dueTone, PRIORITY_LABEL } from '@/lib/planning';
 import { useSession } from '@/lib/session';
 import { radius, useColors } from '@/lib/theme';
 import type { Comment, Item, ItemDetail, Link, Member } from '@/lib/types';
@@ -28,6 +31,7 @@ export default function ItemScreen() {
   const c = useColors();
   const { me } = useSession();
   const sheet = useOptionSheet();
+  const dueSheet = useDueSheet();
   const [editing, setEditing] = useState<'title' | 'body' | null>(null);
   const { data, error, reload, refresh, refreshing } = useFetch<ItemDetail>(`/api/items/${fullRef}`, { poll: 15_000, paused: !!editing });
   const orgData = useFetch<{ members: Member[]; skills?: string[] }>(`/api/orgs/${org}`).data;
@@ -48,6 +52,8 @@ export default function ItemScreen() {
   if (!data) return <Loading />;
   const { item, project, parent, tasks, links, comments, history } = data;
   const members = orgData?.members ?? [];
+  const names = mentionNames(members);
+  const people = mentionable(members, me?.id, item.assigneeId);
   const admin = me?.orgs.find((o) => o.slug === org)?.role !== 'member';
 
   const patch = async (body: Record<string, unknown>) => {
@@ -100,6 +106,15 @@ export default function ItemScreen() {
       options: [{ value: '__none', label: 'None' }, ...(orgData?.skills ?? []).map((s) => ({ value: s, label: s }))],
     });
     if (v !== undefined && v !== (item.skill ?? '__none')) patch({ skill: v === '__none' ? null : v });
+  };
+
+  const pickPriority = async () => {
+    const v = await sheet.open({ title: 'Priority', selected: priorityValue(item.priority), options: priorityOptions });
+    if (v && v !== priorityValue(item.priority)) patch({ priority: priorityFrom(v) });
+  };
+  const pickDue = async () => {
+    const v = await dueSheet.open(item.dueOn ?? null);
+    if (v !== undefined && v !== item.dueOn) patch({ dueOn: v });
   };
 
   const share = () => {
@@ -204,6 +219,7 @@ export default function ItemScreen() {
         }}
       />
       {sheet.element}
+      {dueSheet.element}
       <ScrollView
         ref={scroll}
         scrollEventThrottle={100}
@@ -276,6 +292,20 @@ export default function ItemScreen() {
               </View>
             }
           />
+          {item.dueOn !== undefined && (
+            <>
+              <FieldRow label="Priority" value={item.priority ? PRIORITY_LABEL[item.priority] : 'None'} onPress={pickPriority} />
+              <FieldRow
+                label="Due"
+                onPress={pickDue}
+                value={
+                  <Text style={{ fontSize: 15, color: item.dueOn && dueTone(item.dueOn, item.done) === 'danger' ? c.danger : c.text }}>
+                    {!item.dueOn ? 'None' : dueTone(item.dueOn, item.done) === 'danger' ? `${dueLabel(item.dueOn)}, overdue` : dueLabel(item.dueOn)}
+                  </Text>
+                }
+              />
+            </>
+          )}
           <FieldRow label="Needs skill" value={item.skill ?? 'None'} onPress={pickSkill} last />
         </Card>
         {!item.assigneeId && item.skill && !item.done && (
@@ -285,7 +315,7 @@ export default function ItemScreen() {
 
         <SectionHead title="Description" right={<SmallLink title="Edit" onPress={() => setEditing('body')} />} />
         <Pressable onPress={() => !item.body && setEditing('body')}>
-          {item.body ? <Markdown>{item.body}</Markdown> : <Text style={{ color: c.muted }}>Add a description…</Text>}
+          {item.body ? <Markdown names={names}>{item.body}</Markdown> : <Text style={{ color: c.muted }}>Add a description…</Text>}
         </Pressable>
 
         {item.type === 'issue' && (
@@ -355,13 +385,13 @@ export default function ItemScreen() {
                     <Text style={{ color: c.muted, fontSize: 14 }}>You blocked {cm.authorName}. <Text style={{ color: c.accent }}>Show the comment</Text></Text>
                   </Pressable>
                 ) : (
-                  <Markdown size={15}>{cm.body}</Markdown>
+                  <Markdown size={15} names={names}>{cm.body}</Markdown>
                 )}
               </View>
             </View>
           ))}
         </View>
-        <CommentBox org={org} fullRef={fullRef} onPosted={reload} onFocus={() => setEditing(null)} />
+        <CommentBox org={org} fullRef={fullRef} people={people} onPosted={reload} onFocus={() => setEditing(null)} />
 
         <SectionHead title="History" />
         {shownHistory.map((e) => <EventRow key={e.id} e={e} showItem={e.itemId !== item.id} compact />)}
@@ -378,6 +408,7 @@ export default function ItemScreen() {
         draftKey={`description:${fullRef}`}
         initial={item.body ?? ''}
         org={org}
+        people={people}
         onClose={() => setEditing(null)}
         onSave={async (body) => {
           await api('PATCH', `/api/items/${fullRef}`, { body });
@@ -409,7 +440,7 @@ function TaskRow({ t, last, onToggle }: { t: Item; last: boolean; onToggle: () =
     <Pressable
       onPress={() => router.push(itemHref(t.ref))}
       accessibilityRole="link"
-      accessibilityLabel={`Task ${shortRef(t.ref)}, ${t.title}, ${state}${t.assigneeName ? `, ${t.assigneeName}` : ''}`}
+      accessibilityLabel={`Task ${shortRef(t.ref)}, ${t.title}, ${state}${t.priority && !t.done ? `, ${t.priority} priority` : ''}${t.dueOn ? `, due ${dueLabel(t.dueOn)}` : ''}${t.assigneeName ? `, ${t.assigneeName}` : ''}`}
       style={({ pressed }) => [styles.taskRow, { borderBottomColor: c.border, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, backgroundColor: pressed ? c.surface2 : 'transparent' }]}
     >
       <Pressable
@@ -424,11 +455,12 @@ function TaskRow({ t, last, onToggle }: { t: Item; last: boolean; onToggle: () =
       </Pressable>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ color: c.text, fontSize: 15, textDecorationLine: t.done ? 'line-through' : 'none', opacity: t.done ? 0.6 : 1 }} numberOfLines={2}>{t.title}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <TypeDot type="task" size={6} />
           <Text style={{ color: t.working ? c.agent : c.muted, fontSize: 12 }} numberOfLines={1}>
             {shortRef(t.ref)} · {state}{t.skill && !t.assigneeName && !t.done ? ` · needs ${t.skill}` : ''}
           </Text>
+          <PlanningPills item={t} />
         </View>
       </View>
       <Avatar name={t.assigneeName} kind={t.assigneeKind} size={24} />
@@ -436,9 +468,10 @@ function TaskRow({ t, last, onToggle }: { t: Item; last: boolean; onToggle: () =
   );
 }
 
-function CommentBox({ org, fullRef, onPosted, onFocus }: { org: string; fullRef: string; onPosted: () => void; onFocus: () => void }) {
+function CommentBox({ org, fullRef, people, onPosted, onFocus }: { org: string; fullRef: string; people: ReturnType<typeof mentionable>; onPosted: () => void; onFocus: () => void }) {
   const c = useColors();
   const [body, setBody] = useDraft(commentDraft(fullRef));
+  const mentions = useMentions(body, setBody, people);
   const [busy, setBusy] = useState<'post' | 'image' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const post = async () => {
@@ -466,12 +499,14 @@ function CommentBox({ org, fullRef, onPosted, onFocus }: { org: string; fullRef:
   };
   return (
     <View style={{ marginTop: 16, gap: 8 }}>
+      {mentions.bar}
       <TextInput
         multiline
         value={body}
         onChangeText={setBody}
+        {...mentions.inputProps}
         onFocus={onFocus}
-        placeholder="Write a comment…"
+        placeholder="Write a comment… @ to mention someone"
         placeholderTextColor={c.muted}
         style={{ backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, borderRadius: radius, padding: 12, minHeight: 80, fontSize: 15, color: c.text, textAlignVertical: 'top' }}
       />
@@ -494,8 +529,8 @@ function unsaved(key: string, initial: string): string | null {
   }
 }
 
-function DescriptionEditor({ visible, draftKey, initial, org, onClose, onSave }: {
-  visible: boolean; draftKey: string; initial: string; org: string; onClose: () => void; onSave: (body: string) => Promise<void>;
+function DescriptionEditor({ visible, draftKey, initial, org, people, onClose, onSave }: {
+  visible: boolean; draftKey: string; initial: string; org: string; people: ReturnType<typeof mentionable>; onClose: () => void; onSave: (body: string) => Promise<void>;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -509,6 +544,7 @@ function DescriptionEditor({ visible, draftKey, initial, org, onClose, onSave }:
     show(text);
     saveDraft(draftKey, text === initial ? '' : JSON.stringify({ from: initial, text }));
   };
+  const mentions = useMentions(draft, setDraft, people);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancel = () => {
@@ -542,11 +578,13 @@ function DescriptionEditor({ visible, draftKey, initial, org, onClose, onSave }:
           </Pressable>
         </View>
         <ErrorNote error={error} />
+        {mentions.bar && <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>{mentions.bar}</View>}
         <TextInput
           autoFocus
           multiline
           value={draft}
           onChangeText={setDraft}
+          {...mentions.inputProps}
           placeholder="Describe the need or the work. Markdown is supported."
           placeholderTextColor={c.muted}
           style={{ flex: 1, padding: 16, fontSize: 16, color: c.text, textAlignVertical: 'top' }}

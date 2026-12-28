@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, itemPath } from '../api';
 import { useSession } from '../App';
 import { ErrorNote, TypeBadge, useFetch } from '../ui';
+import { PlanningChips } from '../planning';
 import { AssigneePicker, useParamState, type Assignee, type Member } from '../filters';
 
 export default function Home() {
@@ -103,6 +104,7 @@ export function ItemList({ items, showAssignee }: { items: any[]; showAssignee?:
             {i.ref}
           </Link>
           <span className="title">{i.title}</span>
+          <PlanningChips item={i} />
           {i.working && <span className="working">working</span>}
           {showAssignee && <span className="muted small">{i.assigneeName ?? 'unassigned'}</span>}
           <span className="status">{i.status}</span>

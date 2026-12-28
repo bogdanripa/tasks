@@ -27,6 +27,8 @@ function describe(e: Ev, lastColumn: string): { verb: string; ref?: string; titl
         const [a, b] = Array.isArray(v) ? v : [null, v];
         if (k === 'status') parts.push(b === lastColumn ? `marked done (${a} → ${b})` : `moved ${a} → ${b}`);
         else if (k === 'assignee') parts.push(`assigned ${a ?? 'nobody'} → ${b ?? 'nobody'}`);
+        else if (k === 'priority') parts.push(b ? `set the priority to ${b} on` : 'cleared the priority of');
+        else if (k === 'dueOn') parts.push(b ? `set the due date to ${b} on` : 'cleared the due date of');
         else parts.push(`changed ${k}`);
       }
       return { verb: parts.join(', ') || 'updated', ...base };

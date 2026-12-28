@@ -5,7 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '@/lib/api';
 import { shortRef } from '@/lib/format';
 import { commentDraft, useDraft } from '@/lib/local';
+import { useFetch } from '@/lib/hooks';
+import { useSession } from '@/lib/session';
 import { useColors } from '@/lib/theme';
+import type { Member } from '@/lib/types';
+import { mentionable, useMentions } from './Mentions';
 import { ErrorNote } from './ui';
 
 export type ReplyTo = { ref: string; title: string; from: string; excerpt?: string };
@@ -23,6 +27,9 @@ function Reply({ to, onClose, onSent }: { to: ReplyTo; onClose: () => void; onSe
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [body, setBody] = useDraft(commentDraft(to.ref));
+  const { me } = useSession();
+  const members = useFetch<{ members: Member[] }>(`/api/orgs/${to.ref.split('/')[0]}`).data?.members ?? [];
+  const mentions = useMentions(body, setBody, mentionable(members, me?.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const off = !body.trim() || busy;
@@ -55,13 +62,15 @@ function Reply({ to, onClose, onSent }: { to: ReplyTo; onClose: () => void; onSe
           </ScrollView>
         )}
         <ErrorNote error={error} />
+        {mentions.bar}
       </View>
       <TextInput
         autoFocus
         multiline
         value={body}
         onChangeText={setBody}
-        placeholder="Write a comment…"
+        {...mentions.inputProps}
+        placeholder="Write a comment… @ to mention someone"
         placeholderTextColor={c.muted}
         style={{ flex: 1, padding: 16, fontSize: 16, color: c.text, textAlignVertical: 'top' }}
       />

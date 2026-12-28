@@ -21,7 +21,7 @@ export type Scope = 'all' | 'needs_me';
 
 /** Same definition as the inbox's "Needs me" filter. */
 export const needsMe = (reason: string, actorKind: string) =>
-  reason === 'stalled' || reason === 'needs_reviewer' || reason === 'review_requested' || reason === 'changes_requested' ||
+  reason === 'stalled' || reason === 'needs_reviewer' || reason === 'review_requested' || reason === 'changes_requested' || reason === 'mentioned' ||
   (reason === 'assigned' && actorKind === 'agent');
 
 const REASONS: Record<string, string> = {

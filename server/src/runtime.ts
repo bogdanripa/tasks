@@ -206,7 +206,7 @@ function taskTools(actor: Actor, repo: RunRepo | null, browser: { runId: string;
       }),
     }),
     update_item: tool({
-      description: 'Change status (a board column), title, description (Markdown), assignee (a member name, or "nobody" to unassign) or needed skill ("none" to clear). Leave out (or send "" for) what you don’t change.',
+      description: 'Change status (a board column), title, description (Markdown), assignee (a member name, or "nobody" to unassign) needed skill ("none" to clear), priority (urgent, high, medium, low or "none") or due date (due_on, YYYY-MM-DD or "none"). Leave out (or send "" for) what you don’t change.',
       inputSchema: z.object({
         ref,
         status: z.string().optional(),
@@ -214,18 +214,21 @@ function taskTools(actor: Actor, repo: RunRepo | null, browser: { runId: string;
         body: z.string().optional(),
         assignee: z.string().optional(),
         skill: z.string().optional(),
+        priority: z.string().optional(),
+        due_on: z.string().optional(),
       }),
-      execute: wrap(async ({ ref, assignee, skill, ...rest }: any) => {
+      execute: wrap(async ({ ref, assignee, skill, due_on, ...rest }: any) => {
         const item = await d.updateItem(actor, ref, {
           ...rest,
           ...(assignee !== undefined ? { assignee: /^(nobody|none|unassigned)$/i.test(assignee) ? null : assignee } : {}),
           ...(skill !== undefined ? { skill: /^none$/i.test(skill) ? null : skill } : {}),
+          ...(due_on !== undefined ? { dueOn: due_on } : {}),
         });
         return { ref: item.ref, status: item.status, assignee: item.assigneeName, done: item.done };
       }),
     }),
     comment: tool({
-      description: 'Comment on an item (Markdown).',
+      description: 'Comment on an item (Markdown). @Name notifies that member; it doesn’t hand work over.',
       inputSchema: z.object({ ref, body: z.string() }),
       execute: wrap(async ({ ref, body }: any) => {
         await d.addComment(actor, ref, body);
@@ -241,22 +244,24 @@ function taskTools(actor: Actor, repo: RunRepo | null, browser: { runId: string;
         status: z.string().optional(),
         assignee: z.string().optional(),
         skill: z.string().optional(),
+        priority: z.string().optional(),
+        due_on: z.string().optional(),
         triggered_by: z.string().optional(),
       }),
       execute: wrap(async (a: any) => {
         const item = await d.createItem(actor, await d.resolveProject(actor, a.project), {
-          type: 'issue', title: a.title, body: a.body, status: a.status, assignee: a.assignee, skill: a.skill, triggeredBy: a.triggered_by,
+          type: 'issue', title: a.title, body: a.body, status: a.status, assignee: a.assignee, skill: a.skill, priority: a.priority, dueOn: a.due_on, triggeredBy: a.triggered_by,
         });
         return { ref: item.ref, status: item.status, assignee: item.assigneeName };
       }),
     }),
     create_task: tool({
       description: 'Create a task under an issue. Give it a skill and no assignee to route it to the least busy member with that skill. To ask a human something, set assignee to their name. With neither, the task is yours.',
-      inputSchema: z.object({ issue: ref, title: z.string(), body: z.string().optional(), status: z.string().optional(), assignee: z.string().optional(), skill: z.string().optional() }),
+      inputSchema: z.object({ issue: ref, title: z.string(), body: z.string().optional(), status: z.string().optional(), assignee: z.string().optional(), skill: z.string().optional(), priority: z.string().optional(), due_on: z.string().optional() }),
       execute: wrap(async (a: any) => {
         const parent = await d.resolveItem(actor, a.issue);
         const item = await d.createItem(actor, await d.resolveProject(actor, parent.projectId), {
-          type: 'task', parentRef: parent.id, title: a.title, body: a.body, status: a.status, assignee: a.assignee, skill: a.skill,
+          type: 'task', parentRef: parent.id, title: a.title, body: a.body, status: a.status, assignee: a.assignee, skill: a.skill, priority: a.priority, dueOn: a.due_on,
         });
         return { ref: item.ref, status: item.status, assignee: item.assigneeName };
       }),
@@ -271,7 +276,7 @@ function taskTools(actor: Actor, repo: RunRepo | null, browser: { runId: string;
       inputSchema: z.object({ project: z.string(), status: z.string().optional(), open_only: z.boolean().optional() }),
       execute: wrap(async ({ project, status, open_only }: any) =>
         (await d.listItems(await d.resolveProject(actor, project), { status, open: open_only ?? true })).map((i: any) => ({
-          ref: i.ref, type: i.type, title: i.title, status: i.status, assignee: i.assigneeName, skill: i.skill, blockedBy: i.blockedBy,
+          ref: i.ref, type: i.type, title: i.title, status: i.status, assignee: i.assigneeName, skill: i.skill, priority: i.priority, dueOn: i.dueOn, blockedBy: i.blockedBy,
         })),
       ),
     }),

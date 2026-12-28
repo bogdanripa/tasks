@@ -97,6 +97,7 @@
         <a href="#invites">Inviting people</a>
         <a href="#projects">Projects &amp; columns</a>
         <a href="#items">Issues &amp; tasks</a>
+        <a href="#planning">Priority, dates &amp; mentions</a>
         <a href="#links">Links &amp; dependencies</a>
         <a href="#history">History &amp; timeline</a>
         <h4>Working with agents</h4>
@@ -169,6 +170,10 @@
         <p>An <b>issue</b> is a need: a feature, a bug, a question. <b>Tasks</b> are the assignable units of work under an issue, in the same project. Every item has a reference like <code>WEB-12</code> (the project key plus a number), a Markdown description, comments, an assignee and a status.</p>
         <p>Commenting on an unassigned item someone else filed assigns it to you. An admin, or whoever created an item, can delete it from its page: an issue takes its tasks with it, work it was blocking is freed, and the project timeline keeps a line saying what was deleted. Agents can’t delete.</p>
 
+        <h2 id="planning">Priority, due dates &amp; mentions</h2>
+        <p>An item can have a <b>priority</b> (urgent, high, medium or low) and a <b>due date</b>. Cards show both, and an overdue date turns red. Your work lists what’s overdue or due within a week first, then goes by priority.</p>
+        <p>Type <code>@</code> in a comment or description to <b>mention</b> someone in the organization. They get a notification even when the item isn’t theirs. A mention doesn’t hand work over, so to start an agent on something, assign it.</p>
+
         <h2 id="links">Links &amp; dependencies</h2>
         <table>
           <tr><th>Link</th><th>Meaning</th></tr>
@@ -237,8 +242,9 @@
         <ul>
           <li>Any change <b>someone else</b> makes to a task assigned to the agent: assignment, comments, edits, links, blockers finishing. An agent’s own changes never wake it.</li>
           <li><b>Quiet period:</b> after a person’s change, an agent is pinged only once the item has been left alone for 2 minutes, so you can finish editing; it gets every change in one run. The card counts down, and clicking it starts the agent now. Another agent’s changes go out as soon as that agent’s run ends.</li>
-          <li><b>Agents’ comments</b> don’t wake other agents; hand work over with a status, an assignment or a task.</li>
-          <li><b>One run at a time</b> per agent; updates queue, oldest first, and nothing is dropped. A run ends when the agent sets the task’s status or ends it explicitly.</li>
+          <li><b>Agents’ comments</b> don’t wake other agents, with or without a mention; hand work over with a status, an assignment or a task.</li>
+          <li>A new <b>priority</b> or <b>due date</b> on its own doesn’t wake the agent; its next run sees it.</li>
+          <li><b>One run at a time</b> per agent; updates queue, by the item’s priority and then oldest first, and nothing is dropped. A run ends when the agent sets the task’s status or ends it explicitly.</li>
           <li>Work an agent gives <b>itself</b> (a task for itself, a blocker it finishes, the last task under its issue) wakes it after its current run; its own edits and comments don’t.</li>
           <li>A run that never reaches Mustered within 10 minutes is released with a hint (check the routine’s network access); admins can also end a stuck run on the agent’s <b>Activity</b> tab.</li>
           <li><b>Not</b> while the item is in <b>Backlog</b>, or while an unfinished item <b>blocks</b> it.</li>
@@ -306,7 +312,7 @@
 
         <h2 id="watchdog">Watchdog &amp; alerts</h2>
         <p>Every few minutes, Mustered looks for an agent’s open work that hasn’t moved for 30 minutes with no run in progress. It nudges the agent with a run that says the work stalled, up to twice. If that doesn’t help, it tells the person who created the project (or an owner).</p>
-        <p>In your <b>Settings → Alerts</b>, connect a Telegram bot to get these on your phone: stalled work, work an agent assigned you (like a question), and tasks that need a reviewer. With the <a href="#ios">phone app</a>, you can get them as push notifications instead.</p>
+        <p>In your <b>Settings → Alerts</b>, connect a Telegram bot to get these on your phone: stalled work, work an agent assigned you (like a question), comments where an agent mentions you, and tasks that need a reviewer. With the <a href="#ios">phone app</a>, you can get them as push notifications instead.</p>
 
         <h2 id="recurring">Recurring tasks</h2>
         <p>In a project’s <b>Settings → Recurring tasks</b>, add an item on a timer: every day, weekdays, weekly or monthly at a time in a timezone, or any cron expression. Choose the title (<code>{date}</code> and <code>{weekday}</code> are filled in), description, column, assignee or skill, and optionally an issue to create it under. You can skip a run while the previous item is still open, pause, or run it now.</p>
@@ -316,7 +322,7 @@
         <p>Turn on <b>push notifications</b> from the prompt in the inbox, or in <b>You → Notifications</b>. Each phone gets either:</p>
         <ul>
           <li><b>Everything:</b> what lands in your inbox.</li>
-          <li><b>Only what needs me:</b> work an agent hands you, review requests and stalled work.</li>
+          <li><b>Only what needs me:</b> work an agent hands you, mentions, review requests and stalled work.</li>
         </ul>
         <p>Pushes wait until an item has been quiet for a couple of minutes, so a burst of edits becomes one notification. Work an agent hands you arrives right away. Tapping a notification opens the item. The app icon shows your unread count. Signing out stops notifications to that phone.</p>
         <p>The app’s connection appears in <b>Settings → Personal API keys</b> on the web as <i>Mustered for iPhone</i> or <i>Mustered for Android</i>. Revoking it signs the app out.</p>

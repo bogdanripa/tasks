@@ -5,9 +5,10 @@ The Mustered app for iPhone, iPad and Android: an [Expo](https://expo.dev) (Reac
 ## What it does
 
 - **Inbox:** notifications with the unread count on the tab and the app icon. Filter by *Everything*, *Needs me* or *Unread*, and mark them read. Swipe one left to reply or mark it read without opening it.
-- **Push notifications:** turn them on from the Inbox prompt or **You → Notifications**. Choose *Everything* or *Only what needs me* (hand-offs from agents, reviews, stalled work). Tapping one opens the item and marks it read.
+- **Push notifications:** turn them on from the Inbox prompt or **You → Notifications**. Choose *Everything* or *Only what needs me* (hand-offs from agents, mentions, reviews, stalled work). Tapping one opens the item and marks it read.
 - **My work:** open items across your projects. Filter by assignee: me, agents, people, unassigned, anyone, or one member. Swipe an item left to move it or mark it done (also in a board's list view).
 - **New issue from anywhere:** **+** on the Inbox and My work. It starts in the project you used last.
+- **Priority, due dates and mentions:** set a priority and due date on an item; My work puts what's due soon first, then goes by priority. Type `@` in a comment or description to pick someone to notify.
 - **Drafts:** a comment, new issue or description you haven't sent is kept on the phone (`src/lib/local.ts`) until you send or discard it. Signing out clears it.
 - **Projects:** star the ones you use most to keep them on top.
 - **Projects → board:** columns you swipe through, with a chip per column and its count. The board opens on the first column with open work. You can filter by type and assignee.

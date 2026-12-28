@@ -25,6 +25,8 @@ const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}$/, 'lowercase letters, d
 const projectKey = z.string().regex(/^[A-Za-z][A-Za-z0-9]{1,9}$/, 'letter followed by 1–9 letters/digits');
 const assignee = z.string().nullable().optional().describe('member name, email or id; null to unassign');
 const skill = z.string().max(31).nullable().optional().describe('skill the work needs, e.g. "backend"; routes it to a member with that skill when unassigned');
+const priority = z.enum(['urgent', 'high', 'medium', 'low']).nullable().optional().describe('null to clear');
+const dueOn = z.string().max(10).nullable().optional().describe('the day it’s due, YYYY-MM-DD; null to clear');
 const webhook = z.string().url().nullable().optional().or(z.literal('').transform(() => null));
 
 export function apiRoutes(app: FastifyInstance) {
@@ -603,6 +605,8 @@ export function apiRoutes(app: FastifyInstance) {
       status: z.string().optional().describe('a board column; defaults to the first'),
       triggeredBy: z.string().optional().describe('item that caused this one, in any project; the link is permanent'),
       skill,
+      priority,
+      dueOn,
     }),
     agent: true,
   }, async (req, { body }) => {
@@ -632,6 +636,8 @@ export function apiRoutes(app: FastifyInstance) {
       assignee,
       position: z.number().optional().describe('order within the column'),
       skill,
+      priority,
+      dueOn,
     }),
     agent: true,
   }, async (req, { body }) => d.updateItem(await requireActor(req), req.params['*'], body));
@@ -644,7 +650,7 @@ export function apiRoutes(app: FastifyInstance) {
     section: 'Items',
     summary: 'comment on an item',
     wildcard: 'ref',
-    body: z.object({ body: z.string().min(1).max(50_000).describe('Markdown') }),
+    body: z.object({ body: z.string().min(1).max(50_000).describe('Markdown; @Name notifies that member') }),
     agent: true,
   }, async (req, { body }) => d.addComment(await requireActor(req), req.params['*'], body.body));
   route(app, 'POST', '/api/links', {

@@ -5,6 +5,7 @@ import { itemHref } from '@/lib/api';
 import { itemLabel, shortRef } from '@/lib/format';
 import { radius, useColors } from '@/lib/theme';
 import type { Item } from '@/lib/types';
+import { PlanningPills } from './Planning';
 import { Avatar, Pill, TypeDot } from './ui';
 
 export function startsLabel(at: string) {
@@ -15,7 +16,7 @@ export function startsLabel(at: string) {
 
 export function BoardCard({ item, onLongPress }: { item: Item; onLongPress: () => void }) {
   const c = useColors();
-  const pills = !!item.tasksTotal || !!item.linkCount || item.working || (item.startsAt && !item.done) || (item.skill && !item.assigneeName && !item.done) || (!!item.blockedBy?.length && !item.done);
+  const pills = (!!item.priority && !item.done) || !!item.dueOn || !!item.tasksTotal || !!item.linkCount || item.working || (item.startsAt && !item.done) || (item.skill && !item.assigneeName && !item.done) || (!!item.blockedBy?.length && !item.done);
   return (
     <Pressable
       onPress={() => router.push(itemHref(item.ref))}
@@ -48,6 +49,7 @@ export function BoardCard({ item, onLongPress }: { item: Item; onLongPress: () =
       </View>
       <Text style={{ color: c.text, fontSize: 15, lineHeight: 20 }} numberOfLines={4}>{item.title}</Text>
       {pills && <View style={styles.meta}>
+        <PlanningPills item={item} />
         {!!item.tasksTotal && <Pill tone={item.tasksDone === item.tasksTotal ? 'ok' : undefined}>{item.tasksDone}/{item.tasksTotal} tasks</Pill>}
         {!!item.linkCount && <Pill>{item.linkCount} {item.linkCount === 1 ? 'link' : 'links'}</Pill>}
         {item.working && <Pill tone="agent">● working</Pill>}
