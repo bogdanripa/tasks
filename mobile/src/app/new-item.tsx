@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -7,13 +8,14 @@ import { Avatar, Card, ErrorNote, FieldRow, HeaderCancel } from '@/components/ui
 import { api, itemHref } from '@/lib/api';
 import { shortRef } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
+import { lastProject, rememberProject, setDraft, useDraft, useStarred } from '@/lib/local';
 import { useKeyboardRoom } from '@/lib/keyboard';
 import { useColors, radius } from '@/lib/theme';
 import type { Item, Member, Project } from '@/lib/types';
 
 /**
  * Create an issue or a task.
- * - project: "org/KEY" (omit to choose; a triggered issue can go in any project)
+ * - project: "org/KEY" (omit to choose, starting with the last one used; a triggered issue can go in any project)
  * - parent: an issue's ref, which makes this a task under it
  * - triggeredBy: the item that caused this issue (a permanent link)
  * - status: the column to add it to
@@ -30,15 +32,25 @@ export default function NewItem() {
   const sheet = useOptionSheet();
   const isTask = !!params.parent;
   // A triggered issue starts in the trigger's project (it can go anywhere).
-  const [projectRef, setProjectRef] = useState(params.project ?? (params.triggeredBy ? params.triggeredBy.replace(/-\d+$/, '') : ''));
+  const [chosen, setProjectRef] = useState(params.project ?? (params.triggeredBy ? params.triggeredBy.replace(/-\d+$/, '') : lastProject() ?? ''));
+  const loaded = useFetch<Project[]>('/api/projects').data;
+  const projects = loaded ?? [];
+  // The last project used may be gone, or no longer yours.
+  const projectRef = !loaded || projects.some((p) => p.ref === chosen) ? chosen : '';
+  const starred = useStarred();
   const [org, key] = projectRef ? projectRef.split('/') : [null, null];
-  const projects = useFetch<Project[]>('/api/projects').data ?? [];
   const project = projects.find((p) => p.ref === projectRef);
   const orgData = useFetch<{ members: Member[]; skills?: string[] }>(org ? `/api/orgs/${org}` : null).data;
   const members = orgData?.members ?? [];
 
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  // Kept while you type, per place you add from, so an interrupted issue is still here when you come back.
+  const draftKey = `new:${params.parent ?? params.triggeredBy ?? params.project ?? ''}`;
+  const [title, setTitle] = useDraft(`${draftKey}:title`);
+  const [body, setBody] = useDraft(`${draftKey}:body`);
+  const dropDraft = () => {
+    setDraft(`${draftKey}:title`, '');
+    setDraft(`${draftKey}:body`, '');
+  };
   const [skill, setSkill] = useState<string | null>(null);
   const [assignee, setAssignee] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(params.status ?? null);
@@ -52,9 +64,10 @@ export default function NewItem() {
   const dirty = !!(title.trim() || body.trim());
   const cancel = () => {
     if (!dirty) return router.back();
-    Alert.alert(`Discard this ${what}?`, undefined, [
+    Alert.alert(`Keep this ${what} as a draft?`, 'A draft stays on this phone.', [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => router.back() },
+      { text: 'Discard', style: 'destructive', onPress: () => { dropDraft(); router.back(); } },
+      { text: 'Keep draft', onPress: () => router.back() },
     ]);
   };
 
@@ -72,7 +85,11 @@ export default function NewItem() {
         skill,
         status: status ?? undefined,
       });
-      if (params.triggeredBy) router.replace(itemHref(created.ref));
+      dropDraft();
+      if (!isTask) rememberProject(projectRef);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // Added from a board or an issue, it shows up right there. From anywhere else, open it.
+      if (!params.project) router.replace(itemHref(created.ref));
       else router.back();
     } catch (e) {
       setError((e as Error).message);
@@ -124,7 +141,9 @@ export default function NewItem() {
                   title: 'In project',
                   selected: projectRef,
                   search: projects.length > 8,
-                  options: projects.map((p) => ({ value: p.ref!, label: p.name, hint: p.ref, group: p.orgSlug })),
+                  options: [...projects.filter((p) => starred.includes(p.ref!)), ...projects.filter((p) => !starred.includes(p.ref!))].map((p) => ({
+                    value: p.ref!, label: p.name, hint: p.ref, group: starred.includes(p.ref!) ? 'Starred' : p.orgSlug,
+                  })),
                 });
                 if (v && v !== projectRef) {
                   setProjectRef(v);

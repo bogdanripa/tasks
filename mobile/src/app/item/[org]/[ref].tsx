@@ -1,8 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventRow } from '@/components/EventRow';
 import { memberOptions } from '@/components/ItemRow';
@@ -13,6 +13,7 @@ import { api, itemHref, serverUrl, boardHref } from '@/lib/api';
 import { linkVerb, shortRef, timeAgo } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
 import { attachImage } from '@/lib/images';
+import { commentDraft, forgetItem, getDraft, rememberItem, setDraft as saveDraft, useDraft } from '@/lib/local';
 import { useKeyboardRoom } from '@/lib/keyboard';
 import { moderate, moderationOptions } from '@/lib/moderation';
 import { useSession } from '@/lib/session';
@@ -37,6 +38,11 @@ export default function ItemScreen() {
   const scrollY = useRef(0);
   const keyboardRoom = useKeyboardRoom(scroll, scrollY);
   const [unfolded, setUnfolded] = useState<string[]>([]); // comments from blocked people, opened anyway
+
+  const seen = data?.item;
+  useEffect(() => {
+    if (seen) rememberItem(seen);
+  }, [seen]);
 
   if (error && !data) return <View style={{ padding: 16 }}><ErrorNote error={error} /></View>;
   if (!data) return <Loading />;
@@ -96,6 +102,11 @@ export default function ItemScreen() {
     if (v !== undefined && v !== (item.skill ?? '__none')) patch({ skill: v === '__none' ? null : v });
   };
 
+  const share = () => {
+    const url = `${serverUrl()}/app/i/${fullRef}`;
+    Share.share(Platform.OS === 'ios' ? { url } : { message: url }, { dialogTitle: `Share ${shortRef(item.ref)}` }).catch(() => {});
+  };
+
   const menu = async () => {
     const canDelete = item.createdBy === me?.id || admin;
     const content = { label: item.type, body: { kind: 'item' as const, ref: fullRef } };
@@ -131,6 +142,7 @@ export default function ItemScreen() {
           onPress: async () => {
             try {
               await api('DELETE', `/api/items/${fullRef}`);
+              forgetItem(fullRef);
               router.back();
             } catch (e) {
               setOpError((e as Error).message);
@@ -180,9 +192,14 @@ export default function ItemScreen() {
         options={{
           title: shortRef(item.ref),
           headerRight: () => (
-            <Pressable onPress={menu} hitSlop={10} accessibilityLabel="More">
-              <Text style={{ color: c.accent, fontSize: 22, lineHeight: 28 }}>•••</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+              <Pressable onPress={share} hitSlop={10} accessibilityRole="button" accessibilityLabel="Share a link">
+                <Text style={{ color: c.accent, fontSize: 16 }}>Share</Text>
+              </Pressable>
+              <Pressable onPress={menu} hitSlop={10} accessibilityLabel="More">
+                <Text style={{ color: c.accent, fontSize: 22, lineHeight: 28 }}>•••</Text>
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -358,6 +375,7 @@ export default function ItemScreen() {
 
       <DescriptionEditor
         visible={editing === 'body'}
+        draftKey={`description:${fullRef}`}
         initial={item.body ?? ''}
         org={org}
         onClose={() => setEditing(null)}
@@ -420,7 +438,7 @@ function TaskRow({ t, last, onToggle }: { t: Item; last: boolean; onToggle: () =
 
 function CommentBox({ org, fullRef, onPosted, onFocus }: { org: string; fullRef: string; onPosted: () => void; onFocus: () => void }) {
   const c = useColors();
-  const [body, setBody] = useState('');
+  const [body, setBody] = useDraft(commentDraft(fullRef));
   const [busy, setBusy] = useState<'post' | 'image' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const post = async () => {
@@ -466,23 +484,42 @@ function CommentBox({ org, fullRef, onPosted, onFocus }: { org: string; fullRef:
   );
 }
 
-function DescriptionEditor({ visible, initial, org, onClose, onSave }: {
-  visible: boolean; initial: string; org: string; onClose: () => void; onSave: (body: string) => Promise<void>;
+/** An unsaved edit, with the text it started from: if someone has changed the description since, the old edit would undo that, so it's dropped. */
+function unsaved(key: string, initial: string): string | null {
+  try {
+    const d = JSON.parse(getDraft(key)) as { from: string; text: string };
+    return d.from === initial ? d.text : null;
+  } catch {
+    return null;
+  }
+}
+
+function DescriptionEditor({ visible, draftKey, initial, org, onClose, onSave }: {
+  visible: boolean; draftKey: string; initial: string; org: string; onClose: () => void; onSave: (body: string) => Promise<void>;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const [draft, setDraft] = useState(initial);
+  const [draft, setText] = useState(initial);
+  const latest = useRef(initial); // a photo is added to what's there when it has uploaded, not when it was picked
+  const show = (text: string) => {
+    latest.current = text;
+    setText(text);
+  };
+  const setDraft = (text: string) => {
+    show(text);
+    saveDraft(draftKey, text === initial ? '' : JSON.stringify({ from: initial, text }));
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancel = () => {
     if (draft === initial) return onClose();
     Alert.alert('Discard your changes?', undefined, [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: onClose },
+      { text: 'Discard', style: 'destructive', onPress: () => { saveDraft(draftKey, ''); onClose(); } },
     ]);
   };
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => { setDraft(initial); setError(null); }} onRequestClose={cancel}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => { show(unsaved(draftKey, initial) ?? initial); setError(null); }} onRequestClose={cancel}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg, paddingTop: Platform.OS === 'android' ? insets.top : 0 }}>
         <View style={[styles.sheetHead, { borderBottomColor: c.border }]}>
           <Pressable onPress={cancel} hitSlop={10} accessibilityRole="button"><Text style={{ color: c.accent, fontSize: 17 }}>Cancel</Text></Pressable>
@@ -494,6 +531,7 @@ function DescriptionEditor({ visible, initial, org, onClose, onSave }: {
               setBusy(true);
               try {
                 await onSave(draft);
+                saveDraft(draftKey, '');
               } catch (e) {
                 setError((e as Error).message);
               }
@@ -520,7 +558,8 @@ function DescriptionEditor({ visible, initial, org, onClose, onSave }: {
             onPress={async () => {
               try {
                 const md = await attachImage(org);
-                if (md) setDraft((d) => (d.trim() ? `${d.trimEnd()}\n\n${md}\n` : `${md}\n`));
+                const now = latest.current;
+                if (md) setDraft(now.trim() ? `${now.trimEnd()}\n\n${md}\n` : `${md}\n`);
               } catch (e) {
                 setError((e as Error).message);
               }

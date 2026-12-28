@@ -50,7 +50,7 @@ export function linkVerb(kind: string, outgoing: boolean) {
 export function itemLabel(i: { type: string; ref: string; title: string; status?: string; assigneeName?: string | null; blockedBy?: string[] | null; working?: boolean | null }) {
   const parts = [`${i.type === 'task' ? 'Task' : 'Issue'} ${shortRef(i.ref)}`, i.title];
   if (i.status) parts.push(i.status);
-  parts.push(i.assigneeName ? `assigned to ${i.assigneeName}` : 'unassigned');
+  if (i.assigneeName !== undefined) parts.push(i.assigneeName ? `assigned to ${i.assigneeName}` : 'unassigned');
   if (i.working) parts.push('being worked on');
   if (i.blockedBy?.length) parts.push(`blocked by ${i.blockedBy.map(shortRef).join(', ')}`);
   return parts.join(', ');

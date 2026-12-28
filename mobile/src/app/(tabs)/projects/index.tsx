@@ -1,8 +1,9 @@
 import { router, Stack } from 'expo-router';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
-import { Button, Empty, ErrorNote, Loading } from '@/components/ui';
+import { Button, Empty, ErrorNote, HeaderAdd, Loading } from '@/components/ui';
 import { boardHref } from '@/lib/api';
 import { useFetch } from '@/lib/hooks';
+import { toggleStar, useStarred } from '@/lib/local';
 import { useSession } from '@/lib/session';
 import { useColors } from '@/lib/theme';
 import type { Project } from '@/lib/types';
@@ -12,9 +13,12 @@ export default function Projects() {
   const { me } = useSession();
   const { data, error, refresh, refreshing } = useFetch<Project[]>('/api/projects');
 
-  const sections = (me?.orgs ?? [])
-    .map((o) => ({ title: o.name, slug: o.slug, role: o.role, data: (data ?? []).filter((p) => p.orgSlug === o.slug) }))
-    .filter((s) => s.data.length || !data);
+  const starred = useStarred();
+  const isStarred = (p: Project) => starred.includes(p.ref!);
+  const sections = [
+    { title: 'Starred', slug: null, role: null, data: (data ?? []).filter(isStarred) },
+    ...(me?.orgs ?? []).map((o) => ({ title: o.name, slug: o.slug, role: o.role, data: (data ?? []).filter((p) => p.orgSlug === o.slug && !isStarred(p)) })),
+  ].filter((s) => s.data.length || (!data && s.slug));
 
   const canCreate = !me?.orgs.length || me.orgs.some((o) => o.role !== 'member');
 
@@ -23,11 +27,7 @@ export default function Projects() {
     <>
     <Stack.Screen
       options={{
-        headerRight: canCreate ? () => (
-          <Pressable onPress={() => router.push('/new-project')} hitSlop={10} accessibilityRole="button" accessibilityLabel="New project">
-            <Text style={{ color: c.accent, fontSize: 28, lineHeight: 32, paddingHorizontal: 8 }}>+</Text>
-          </Pressable>
-        ) : undefined,
+        headerRight: canCreate ? () => <HeaderAdd label="New project" onPress={() => router.push('/new-project')} /> : undefined,
       }}
     />
     <SectionList
@@ -48,7 +48,7 @@ export default function Projects() {
       renderSectionHeader={({ section }) => (
         <View style={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 6, flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
           <Text style={{ color: c.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>{section.title}</Text>
-          <Text style={{ color: c.muted, fontSize: 12 }}>{section.slug} · {section.role}</Text>
+          {section.slug && <Text style={{ color: c.muted, fontSize: 12 }}>{section.slug} · {section.role}</Text>}
         </View>
       )}
       renderItem={({ item: p, index, section }) => (
@@ -72,7 +72,15 @@ export default function Projects() {
             {!!p.description && <Text style={{ color: c.muted, fontSize: 13 }} numberOfLines={2}>{p.description}</Text>}
             <Text style={{ color: c.muted, fontSize: 12 }} numberOfLines={1}>{p.columns.join(' → ')}</Text>
           </View>
-          <Text style={{ color: c.muted, fontSize: 18 }}>›</Text>
+          <Pressable
+            onPress={() => toggleStar(p.ref!)}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isStarred(p) }}
+            accessibilityLabel={isStarred(p) ? `Unstar ${p.name}` : `Star ${p.name}`}
+          >
+            <Text style={{ color: isStarred(p) ? c.brand : c.muted, fontSize: 22 }}>{isStarred(p) ? '★' : '☆'}</Text>
+          </Pressable>
         </Pressable>
       )}
     />
