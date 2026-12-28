@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import { configureApi, api, ApiError, reach } from './api';
 import { signInWithApple } from './apple';
 import { signInWithBrowser } from './auth';
+import { forgetView, loadLastView } from './lastView';
 import { disablePush, refreshPush, setBadge } from './push';
 import type { Me } from './types';
 
@@ -49,7 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     tokenRef.current = null;
     setToken(null);
     setMe(null);
-    await storage.remove(TOKEN);
+    await Promise.all([storage.remove(TOKEN), forgetView()]); // the next person may not have the same boards
   }, []);
 
   const refreshMe = useCallback(async () => {
@@ -65,7 +66,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       // If the phone's secure storage can't be read, show sign-in rather than stay on the splash screen.
-      const [t, s] = await Promise.all([storage.get(TOKEN), storage.get(SERVER)]).catch((e) => {
+      const [t, s] = await Promise.all([storage.get(TOKEN), storage.get(SERVER), loadLastView()]).catch((e) => {
         console.warn('Could not read the saved session', e);
         return [null, null];
       });
