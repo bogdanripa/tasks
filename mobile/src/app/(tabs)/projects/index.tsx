@@ -54,6 +54,10 @@ export default function Projects() {
       renderItem={({ item: p, index, section }) => (
         <Pressable
           onPress={() => router.push(boardHref(p.orgSlug!, p.key))}
+          // Screen readers see the row as one element, so they can't reach the star inside it.
+          accessibilityActions={[{ name: 'star', label: isStarred(p) ? 'Unstar' : 'Star' }]}
+          onAccessibilityAction={() => toggleStar(p.ref!)}
+          accessibilityState={{ selected: isStarred(p) }}
           style={({ pressed }) => [
             styles.row,
             {
