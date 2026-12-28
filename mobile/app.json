@@ -10,7 +10,7 @@
     "backgroundColor": "#fcf8ee",
     "ios": {
       "bundleIdentifier": "dev.mustered.app",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -63,7 +63,7 @@
     },
     "android": {
       "package": "dev.mustered.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "monochromeImage": "./assets/images/monochrome-icon.png",

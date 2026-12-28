@@ -16,7 +16,7 @@ import { linkVerb, shortRef, timeAgo } from '@/lib/format';
 import { useFetch } from '@/lib/hooks';
 import { attachImage } from '@/lib/images';
 import { commentDraft, forgetItem, getDraft, rememberItem, setDraft as saveDraft, useDraft } from '@/lib/local';
-import { useKeyboardRoom } from '@/lib/keyboard';
+import { revealField, useKeyboardRoom } from '@/lib/keyboard';
 import { moderate, moderationOptions } from '@/lib/moderation';
 import { dueLabel, dueTone, PRIORITY_LABEL } from '@/lib/planning';
 import { useSession } from '@/lib/session';
@@ -391,7 +391,7 @@ export default function ItemScreen() {
             </View>
           ))}
         </View>
-        <CommentBox org={org} fullRef={fullRef} people={people} onPosted={reload} onFocus={() => setEditing(null)} />
+        <CommentBox org={org} fullRef={fullRef} people={people} onPosted={reload} onFocus={() => setEditing(null)} onGrow={() => revealField(scroll, scrollY)} />
 
         <SectionHead title="History" />
         {shownHistory.map((e) => <EventRow key={e.id} e={e} showItem={e.itemId !== item.id} compact />)}
@@ -468,7 +468,7 @@ function TaskRow({ t, last, onToggle }: { t: Item; last: boolean; onToggle: () =
   );
 }
 
-function CommentBox({ org, fullRef, people, onPosted, onFocus }: { org: string; fullRef: string; people: ReturnType<typeof mentionable>; onPosted: () => void; onFocus: () => void }) {
+function CommentBox({ org, fullRef, people, onPosted, onFocus, onGrow }: { org: string; fullRef: string; people: ReturnType<typeof mentionable>; onPosted: () => void; onFocus: () => void; onGrow: () => void }) {
   const c = useColors();
   const [body, setBody] = useDraft(commentDraft(fullRef));
   const mentions = useMentions(body, setBody, people);
@@ -498,7 +498,8 @@ function CommentBox({ org, fullRef, people, onPosted, onFocus }: { org: string; 
     setBusy(null);
   };
   return (
-    <View style={{ marginTop: 16, gap: 8 }}>
+    // Longer text and the @ suggestions push the Comment button down, behind the keyboard.
+    <View style={{ marginTop: 16, gap: 8 }} onLayout={onGrow}>
       {mentions.bar}
       <TextInput
         multiline

@@ -17,11 +17,7 @@ export function useKeyboardRoom(scroll?: RefObject<ScrollViewInstance | null>, y
     const show = Keyboard.addListener('keyboardDidShow', (e) => {
       setHeight(e.endCoordinates.height);
       timers.forEach(clearTimeout);
-      const reveal = () =>
-        TextInput.State.currentlyFocusedInput()?.measureInWindow((_x, top, _w, h) => {
-          const hidden = top + h + BELOW - e.endCoordinates.screenY;
-          if (hidden > 1) scroll?.current?.scrollTo({ y: (y?.current ?? 0) + hidden, animated: true });
-        });
+      const reveal = () => revealField(scroll, y);
       // Once the extra space is laid out, and again in case Android's own scroll to the field came in between.
       timers = [setTimeout(reveal, 100), setTimeout(reveal, 600)];
     });
@@ -33,6 +29,16 @@ export function useKeyboardRoom(scroll?: RefObject<ScrollViewInstance | null>, y
     };
   }, [scroll, y]);
   return height ? height + insets.bottom : 0;
+}
+
+/** Scrolls the focused field and the buttons under it above the keyboard. Call it again when the field grows. */
+export function revealField(scroll?: RefObject<ScrollViewInstance | null>, y?: RefObject<number>) {
+  const keyboard = Keyboard.metrics();
+  if (!keyboard) return;
+  TextInput.State.currentlyFocusedInput()?.measureInWindow((_x, top, _w, h) => {
+    const hidden = top + h + BELOW - keyboard.screenY;
+    if (hidden > 1) scroll?.current?.scrollTo({ y: (y?.current ?? 0) + hidden, animated: true });
+  });
 }
 
 /** Room for the buttons under a field. */
